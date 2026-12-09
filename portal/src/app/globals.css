@@ -423,6 +423,29 @@
   }
 }
 
+/* Same chevron field, pinned to the bottom of the sidebar. The wide page
+   radial is replaced by a vertical dissolve so the pattern fades into the
+   sidebar's ink instead of ending in a hard edge. The glow is narrowed to
+   the column so it pools under the pattern rather than flooding the nav. */
+.auth-glow--rail .auth-glow__field {
+  height: 22rem;
+}
+
+.auth-glow--rail .auth-glow__pattern {
+  mask-image: linear-gradient(to top, #000 0%, #000 18%, rgb(0 0 0 / 0.55) 46%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 18%, rgb(0 0 0 / 0.55) 46%, transparent 100%);
+  mask-composite: add;
+  -webkit-mask-composite: source-over;
+}
+
+.auth-glow--rail .auth-glow__glow {
+  left: 50%;
+  width: 18rem;
+  height: 13rem;
+  translate: -50% 10%;
+  background: radial-gradient(at 50% 100%, #ff5416, transparent 62%);
+}
+
 @keyframes auth-glow-enter-pattern {
   from {
     opacity: 0;

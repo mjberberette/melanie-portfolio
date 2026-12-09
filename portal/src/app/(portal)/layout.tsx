@@ -4,6 +4,7 @@ import { NavLinks, type NavItem } from "@/components/shell/nav-links";
 import { MobileNav } from "@/components/shell/mobile-nav";
 import { UserCard } from "@/components/shell/user-card";
 import { Logo } from "@/components/logo";
+import { AuthGlow } from "@/components/auth-glow";
 
 export default async function PortalLayout({ children }: LayoutProps<"/">) {
   const profile = await requireSession();
@@ -27,17 +28,18 @@ export default async function PortalLayout({ children }: LayoutProps<"/">) {
 
   return (
     <div className="flex min-h-screen">
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-border lg:flex">
-        <Logo href="/" className="px-6 py-6" />
-        <nav className="flex-1 px-3" aria-label="Main">
+      <aside className="sticky top-0 isolate hidden h-screen w-64 shrink-0 flex-col overflow-hidden border-r border-border lg:flex">
+        <AuthGlow variant="rail" />
+        <Logo href="/" className="relative z-10 px-6 py-6" />
+        <nav className="relative z-10 flex-1 px-3" aria-label="Main">
           <NavLinks items={items} />
         </nav>
         {isDemoMode() && (
-          <p className="mx-3 mb-3 rounded-lg border border-dashed border-border px-3 py-2 text-xs leading-relaxed text-bone-faint">
+          <p className="relative z-10 mx-3 mb-3 rounded-lg border border-dashed border-border px-3 py-2 text-xs leading-relaxed text-bone-faint">
             Demo mode — sample data, resets on restart. Connect Supabase to go live.
           </p>
         )}
-        <div className="border-t border-border p-3">
+        <div className="relative z-10 border-t border-border p-3">
           <UserCard profile={profile} />
         </div>
       </aside>
