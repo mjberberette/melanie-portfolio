@@ -1,4 +1,5 @@
 import { Download } from "lucide-react";
+import { AssetCover } from "@/components/asset-cover";
 import { AssetMark } from "@/components/asset-mark";
 import { formatBytes } from "@/lib/contracts";
 import type { BrandAsset } from "@/lib/types";
@@ -6,8 +7,14 @@ import type { BrandAsset } from "@/lib/types";
 export function AssetCard({ asset, projectName }: { asset: BrandAsset; projectName?: string | null }) {
   return (
     <article className="surface flex flex-col overflow-hidden">
-      <div className="flex h-36 items-center justify-center bg-surface-raised text-bone-dim">
-        <AssetMark kind={asset.kind} />
+      <div className="relative aspect-[2/1] overflow-hidden bg-surface-raised text-bone-dim">
+        {asset.hasCover ? (
+          <AssetCover id={asset.id} version={asset.coverVersion ?? "1"} kind={asset.coverKind === "video" ? "video" : "image"} />
+        ) : (
+          <div className="flex h-full items-center justify-center">
+            <AssetMark kind={asset.kind} />
+          </div>
+        )}
       </div>
       <div className="flex flex-1 flex-col p-5">
         <h3 className="text-base font-medium">{asset.title}</h3>

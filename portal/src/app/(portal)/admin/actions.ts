@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
+import { AVATAR_MAX_BYTES, isAvatarType, sniffImageType } from "@/lib/avatar";
+import { COVER_VIDEO_MAX_LABEL, coverVideoExt, isCoverVideoName } from "@/lib/cover";
 import { CONTRACT_PDF_MAX_BYTES, CONTRACT_PDF_MAX_LABEL, isUuid, looksLikePdf } from "@/lib/contracts";
 import { dollarsToCents } from "@/lib/format";
 import { getStore } from "@/lib/store";
@@ -286,6 +288,79 @@ export async function deleteAsset(formData: FormData) {
   await requireAdmin();
   const id = String(formData.get("id") ?? "");
   if (id) await getStore().deleteAsset(id);
+  revalidatePath("/assets");
+}
+
+export type CoverUploadTicket =
+  | { status: "ok"; url: string; headers: Record<string, string>; objectName: string }
+  | { status: "error"; message: string };
+
+/** Step 1 of a video cover: tell the browser where to PUT the original file.
+ *  It never passes through this action, so it is not re-encoded, and it is
+ *  not cut off by the platform's request-body cap. */
+export async function createAssetCoverUpload(assetId: string, contentType: string): Promise<CoverUploadTicket> {
+  await requireAdmin();
+  if (!isUuid(assetId)) return { status: "error", message: "That collection couldn't be found." };
+  const ext = coverVideoExt(contentType);
+  if (!ext) return { status: "error", message: "Use an MP4 or WebM video. It's stored exactly as you upload it." };
+  const store = getStore();
+  if (!(await store.getAsset(assetId))) return { status: "error", message: "That collection couldn't be found." };
+  const objectName = `cover-${Date.now().toString(36)}.${ext}`;
+  try {
+    const target = await store.createAssetCoverUploadUrl(assetId, objectName, contentType);
+    return target
+      ? { status: "ok", objectName, ...target }
+      : {
+          status: "ok",
+          objectName,
+          url: `/api/assets/${assetId}/cover/upload?name=${objectName}`,
+          headers: { "Content-Type": contentType },
+        };
+  } catch (e) {
+    return { status: "error", message: e instanceof Error ? e.message : "Could not prepare the upload." };
+  }
+}
+
+/** Step 2: the original video is already in storage. Check it and show it on the card. */
+export async function publishAssetCover(assetId: string, objectName: string): Promise<FormState> {
+  await requireAdmin();
+  if (!isUuid(assetId) || !isCoverVideoName(objectName)) return { status: "error", message: "That cover couldn't be saved." };
+  try {
+    await getStore().finalizeAssetCover(assetId, objectName);
+  } catch (e) {
+    return failed(e);
+  }
+  revalidatePath("/assets");
+  return { status: "ok" };
+}
+
+/** Replaces the picture at the top of a collection card. Admin only. */
+export async function setAssetCover(_prev: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+  const id = String(formData.get("id") ?? "");
+  const file = formData.get("cover");
+  if (!isUuid(id)) return { status: "error", message: "That collection couldn't be found." };
+  if (!(file instanceof File) || file.size === 0) return { status: "error", message: "Choose a cover image or video." };
+  if (file.type.startsWith("video/")) {
+    return { status: "error", message: `Cover videos need to be under ${COVER_VIDEO_MAX_LABEL} and upload on their own. Choose the video again.` };
+  }
+  if (file.size > AVATAR_MAX_BYTES) return { status: "error", message: "Cover images need to be under 2 MB." };
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const contentType = sniffImageType(bytes);
+  if (!contentType || !isAvatarType(contentType)) return { status: "error", message: "Use a JPEG, PNG, or WebP image." };
+  try {
+    await getStore().setAssetCover(id, { bytes, contentType });
+  } catch (e) {
+    return failed(e);
+  }
+  revalidatePath("/assets");
+  return { status: "ok" };
+}
+
+export async function removeAssetCover(formData: FormData) {
+  await requireAdmin();
+  const id = String(formData.get("id") ?? "");
+  if (id) await getStore().removeAssetCover(id);
   revalidatePath("/assets");
 }
 

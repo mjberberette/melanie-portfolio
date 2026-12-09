@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { COVER_VIDEO_MAX_BYTES, coverKindFromName, isCoverVideoName, sniffVideoType } from "@/lib/cover";
 import { joinName, splitName } from "@/lib/format";
 import { sha256Hex, stampSignature } from "@/lib/pdf";
 import type {
@@ -61,7 +62,7 @@ type MessageRow = {
 };
 type AssetRow = {
   id: string; client_id: string; project_id: string | null; kind: AssetKind; title: string; formats: string;
-  file_name: string; content_type: string; byte_size: number; created_at: string;
+  file_name: string; content_type: string; byte_size: number; cover_path: string | null; created_at: string;
 };
 type InvoiceRow = {
   id: string; client_id: string; project_id: string | null; number: string; title: string; amount_cents: number;
@@ -109,6 +110,9 @@ const message = (r: MessageRow): Message => ({
 const asset = (r: AssetRow): BrandAsset => ({
   id: r.id, clientId: r.client_id, projectId: r.project_id, kind: r.kind, title: r.title, formats: r.formats,
   fileName: r.file_name, contentType: r.content_type, byteSize: r.byte_size, createdAt: r.created_at,
+  hasCover: Boolean(r.cover_path),
+  coverKind: coverKindFromName(r.cover_path ? r.cover_path.split("/").pop() ?? null : null),
+  coverVersion: r.cover_path ? r.cover_path.split("/").pop() ?? "1" : null,
 });
 const invoice = (r: InvoiceRow): Invoice => ({
   id: r.id, clientId: r.client_id, projectId: r.project_id, number: r.number, title: r.title,
@@ -575,9 +579,92 @@ export class SupabaseStore implements PortalStore {
     return asset(data);
   }
   async deleteAsset(id: string) {
-    await this.db.storage.from(ASSETS).remove([`${id}/file`]);
+    const row = await this.getAsset(id);
+    const paths = [`${id}/file`];
+    if (row?.coverVersion) paths.push(`${id}/${row.coverVersion}`);
+    await this.db.storage.from(ASSETS).remove(paths);
     const { error } = await this.db.from("brand_assets").delete().eq("id", id);
     if (error) fail("Could not remove the asset", error);
+  }
+  async setAssetCover(id: string, file: AvatarFile) {
+    const previous = await this.getAsset(id);
+    if (!previous) throw new Error("Collection not found.");
+    const ext = AVATAR_EXT[file.contentType] ?? "img";
+    const version = Date.now().toString(36);
+    const path = `${id}/cover-${version}.${ext}`;
+    const up = await this.db.storage.from(ASSETS).upload(path, file.bytes, { contentType: file.contentType, cacheControl: "31536000", upsert: true });
+    if (up.error) fail("Could not upload the cover", up.error);
+    const { data, error } = await this.db.from("brand_assets").update({ cover_path: path }).eq("id", id).select("*").single<AssetRow>();
+    if (error || !data) {
+      await this.db.storage.from(ASSETS).remove([path]);
+      fail("Could not save the cover", error);
+    }
+    if (previous.coverVersion) await this.db.storage.from(ASSETS).remove([`${id}/${previous.coverVersion}`]);
+    return asset(data);
+  }
+  async createAssetCoverUploadUrl(id: string, objectName: string, contentType: string) {
+    if (!isCoverVideoName(objectName)) throw new Error("That cover couldn't be saved.");
+    const { data, error } = await this.db.storage.from(ASSETS).createSignedUploadUrl(`${id}/${objectName}`);
+    if (error || !data) fail("Could not prepare the upload", error);
+    return { url: data.signedUrl, headers: { "Content-Type": contentType } };
+  }
+  async stageAssetCoverUpload() {
+    throw new Error("Cover videos upload straight to storage.");
+  }
+  async finalizeAssetCover(id: string, objectName: string) {
+    if (!isCoverVideoName(objectName)) throw new Error("That cover couldn't be saved.");
+    const previous = await this.getAsset(id);
+    if (!previous) throw new Error("Collection not found.");
+    const path = `${id}/${objectName}`;
+    const listed = await this.db.storage.from(ASSETS).list(id);
+    if (listed.error) fail("Could not check the cover", listed.error);
+    const obj = listed.data?.find((o) => o.name === objectName);
+    const size = Number((obj?.metadata as { size?: number } | null)?.size ?? 0);
+    if (!obj || size <= 0) throw new Error("The video didn't finish uploading. Please try again.");
+    if (size > COVER_VIDEO_MAX_BYTES) {
+      await this.db.storage.from(ASSETS).remove([path]);
+      throw new Error("Cover videos need to be under 50 MB.");
+    }
+    const signed = await this.db.storage.from(ASSETS).createSignedUrl(path, 60);
+    if (signed.error || !signed.data) fail("Could not check the cover", signed.error);
+    const head = await fetch(signed.data.signedUrl, { headers: { Range: "bytes=0-255" } });
+    if (!head.ok && head.status !== 206) throw new Error("The video didn't finish uploading. Please try again.");
+    const expected = objectName.endsWith(".webm") ? "video/webm" : "video/mp4";
+    if (sniffVideoType(new Uint8Array(await head.arrayBuffer())) !== expected) {
+      await this.db.storage.from(ASSETS).remove([path]);
+      throw new Error("Use an MP4 or WebM video. The file is saved exactly as you upload it.");
+    }
+    const { data, error } = await this.db.from("brand_assets").update({ cover_path: path }).eq("id", id).select("*").single<AssetRow>();
+    if (error || !data) {
+      await this.db.storage.from(ASSETS).remove([path]);
+      fail("Could not save the cover", error);
+    }
+    if (previous.coverVersion && previous.coverVersion !== objectName) {
+      await this.db.storage.from(ASSETS).remove([`${id}/${previous.coverVersion}`]);
+    }
+    return asset(data);
+  }
+  async removeAssetCover(id: string) {
+    const row = await this.getAsset(id);
+    if (row?.coverVersion) await this.db.storage.from(ASSETS).remove([`${id}/${row.coverVersion}`]);
+    const { error } = await this.db.from("brand_assets").update({ cover_path: null }).eq("id", id);
+    if (error) fail("Could not remove the cover", error);
+  }
+  async getAssetCover(id: string) {
+    const { data: row } = await this.db.from("brand_assets").select("cover_path").eq("id", id).maybeSingle<{ cover_path: string | null }>();
+    if (!row?.cover_path) return null;
+    const { data, error } = await this.db.storage.from(ASSETS).download(row.cover_path);
+    if (error || !data) return null;
+    return { bytes: new Uint8Array(await data.arrayBuffer()), contentType: data.type || "image/jpeg" };
+  }
+  async openAssetCover(id: string) {
+    const { data: row } = await this.db.from("brand_assets").select("cover_path").eq("id", id).maybeSingle<{ cover_path: string | null }>();
+    if (!row?.cover_path) return null;
+    const name = row.cover_path.split("/").pop() ?? "";
+    if (coverKindFromName(name) !== "video") return this.getAssetCover(id);
+    const { data, error } = await this.db.storage.from(ASSETS).createSignedUrl(row.cover_path, 60 * 60 * 6);
+    if (error || !data) return null;
+    return { url: data.signedUrl };
   }
   async openAsset(id: string) {
     const row = await this.getAsset(id);

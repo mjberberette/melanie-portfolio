@@ -13,6 +13,7 @@ create table if not exists public.brand_assets (
   file_name text not null,
   content_type text not null,
   byte_size int not null check (byte_size >= 0),
+  cover_path text,
   created_at timestamptz not null default now()
 );
 create index if not exists brand_assets_client_idx on public.brand_assets (client_id, created_at desc);
@@ -61,6 +62,8 @@ values (
     'image/svg+xml',
     'image/webp',
     'image/gif',
+    'video/mp4',
+    'video/webm',
     'font/woff2',
     'font/otf',
     'font/ttf',

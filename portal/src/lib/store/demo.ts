@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { COVER_VIDEO_MAX_BYTES, isCoverVideoName, sniffVideoType } from "@/lib/cover";
 import { joinName, splitName } from "@/lib/format";
 import { buildAgreementPdf, sha256Hex, stampSignature } from "@/lib/pdf";
 import type {
@@ -49,6 +50,9 @@ interface DemoState {
   assets: BrandAsset[];
   assetFiles: Map<string, { bytes: Uint8Array; contentType: string }>;
   assetUploads: Map<string, { bytes: Uint8Array; contentType: string }>;
+  assetCovers: Map<string, AvatarFile>;
+  /** Original cover videos waiting to be published. Keyed by `${id}/${objectName}`. */
+  coverUploads: Map<string, AvatarFile>;
   invoices: Invoice[];
 }
 
@@ -321,6 +325,9 @@ async function seed(): Promise<DemoState> {
     contentType,
     byteSize: bytes.byteLength,
     createdAt: daysAgo(ago),
+    hasCover: false,
+    coverKind: null,
+    coverVersion: null,
   });
   const assetFiles = new Map<string, { bytes: Uint8Array; contentType: string }>();
   const logo = asset("40000000-0000-4000-8000-000000000001", "logo", "Logo suite", "SVG, PNG, EPS, PDF", "everypeer-logo.svg", "image/svg+xml", logoSvg, 20);
@@ -405,12 +412,14 @@ async function seed(): Promise<DemoState> {
     assets: [logo, palette, type, guide, social, kit],
     assetFiles,
     assetUploads: new Map(),
+    assetCovers: new Map(),
+    coverUploads: new Map(),
     invoices: [deposit, phaseTwo],
   };
 }
 
-const g = globalThis as unknown as { __portalDemoV2?: Promise<DemoState> };
-const state = () => (g.__portalDemoV2 ??= seed());
+const g = globalThis as unknown as { __portalDemoV4?: Promise<DemoState> };
+const state = () => (g.__portalDemoV4 ??= seed());
 
 const clone = <T>(v: T): T => structuredClone(v);
 
@@ -781,7 +790,14 @@ export class DemoStore implements PortalStore {
     const s = await state();
     const upload = s.assetUploads.get(input.id);
     if (!upload) throw new Error("The file didn't finish uploading.");
-    const asset: BrandAsset = { ...input, byteSize: upload.bytes.byteLength, createdAt: new Date().toISOString() };
+    const asset: BrandAsset = {
+      ...input,
+      byteSize: upload.bytes.byteLength,
+      createdAt: new Date().toISOString(),
+      hasCover: false,
+      coverKind: null,
+      coverVersion: null,
+    };
     s.assets.unshift(asset);
     s.assetFiles.set(input.id, upload);
     s.assetUploads.delete(input.id);
@@ -792,6 +808,63 @@ export class DemoStore implements PortalStore {
     s.assets = s.assets.filter((a) => a.id !== id);
     s.assetFiles.delete(id);
     s.assetUploads.delete(id);
+    s.assetCovers.delete(id);
+    for (const key of s.coverUploads.keys()) if (key.startsWith(`${id}/`)) s.coverUploads.delete(key);
+  }
+  async setAssetCover(id: string, file: AvatarFile) {
+    const s = await state();
+    const asset = s.assets.find((a) => a.id === id);
+    if (!asset) throw new Error("Collection not found.");
+    s.assetCovers.set(id, file);
+    asset.hasCover = true;
+    asset.coverKind = file.contentType.startsWith("video/") ? "video" : "image";
+    asset.coverVersion = Date.now().toString(36);
+    return clone(asset);
+  }
+  async createAssetCoverUploadUrl() {
+    return null;
+  }
+  async stageAssetCoverUpload(id: string, objectName: string, file: AvatarFile) {
+    const s = await state();
+    if (!isCoverVideoName(objectName)) throw new Error("That cover couldn't be saved.");
+    if (!s.assets.some((a) => a.id === id)) throw new Error("Collection not found.");
+    s.coverUploads.set(`${id}/${objectName}`, file);
+  }
+  async finalizeAssetCover(id: string, objectName: string) {
+    const s = await state();
+    const key = `${id}/${objectName}`;
+    const file = s.coverUploads.get(key);
+    if (!file || !isCoverVideoName(objectName)) throw new Error("The video didn't finish uploading. Please try again.");
+    s.coverUploads.delete(key);
+    if (file.bytes.byteLength > COVER_VIDEO_MAX_BYTES) throw new Error("Cover videos need to be under 50 MB.");
+    const expected = objectName.endsWith(".webm") ? "video/webm" : "video/mp4";
+    if (sniffVideoType(file.bytes.subarray(0, 256)) !== expected) {
+      throw new Error("Use an MP4 or WebM video. The file is saved exactly as you upload it.");
+    }
+    const asset = s.assets.find((a) => a.id === id);
+    if (!asset) throw new Error("Collection not found.");
+    s.assetCovers.set(id, { bytes: file.bytes, contentType: expected });
+    asset.hasCover = true;
+    asset.coverKind = "video";
+    asset.coverVersion = objectName;
+    return clone(asset);
+  }
+  async removeAssetCover(id: string) {
+    const s = await state();
+    const asset = s.assets.find((a) => a.id === id);
+    s.assetCovers.delete(id);
+    if (asset) {
+      asset.hasCover = false;
+      asset.coverKind = null;
+      asset.coverVersion = null;
+    }
+  }
+  async getAssetCover(id: string) {
+    const s = await state();
+    return s.assetCovers.get(id) ?? null;
+  }
+  async openAssetCover(id: string) {
+    return this.getAssetCover(id);
   }
   async openAsset(id: string) {
     const s = await state();

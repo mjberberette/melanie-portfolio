@@ -90,7 +90,11 @@ real database locally.
    just refreshes every few seconds instead of instantly. Then run
    `0005_assets_invoices.sql` for Brand assets and Invoices: the `brand_assets` and
    `invoices` tables, plus a private `assets` storage bucket (50 MB) for the files
-   clients download.
+   clients download. Then run `0006_asset_covers.sql` if `0005` was applied before
+   cover photos existed — it adds `cover_path` so you can set each card's picture.
+   Then run `0007_asset_cover_video.sql` if the `assets` bucket already existed:
+   it allows MP4 and WebM covers. Those files are stored as uploaded, with no
+   transcoding. A fresh run of `0005` already includes them.
 3. Authentication → Providers → Email: keep **Email** on, turn **Confirm email** on,
    and (recommended) turn **Allow new users to sign up** *off* — the app never creates
    users from the login page; you invite them from the admin area.

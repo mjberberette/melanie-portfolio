@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { requireSession } from "@/lib/auth";
 import { getStore } from "@/lib/store";
+import { AssetCoverForm } from "@/components/asset-cover-form";
 import { deleteAsset } from "../admin/actions";
 
 export const metadata: Metadata = { title: "Brand assets" };
@@ -27,7 +28,11 @@ export default async function AssetsPage() {
       <PageHeader
         eyebrow={`${assets.length} ${assets.length === 1 ? "collection" : "collections"}`}
         title="Brand assets"
-        description="Logos, colour, type, and the finished files — everything you need to use the brand, ready to download."
+        description={
+          isAdmin
+            ? "Logos, colour, type, and the finished files. Covers look best at 1200 × 600. A video should be an MP4 or WebM — it's saved exactly as you upload it, up to 50 MB, and plays muted on a loop."
+            : "Logos, colour, type, and the finished files — everything you need to use the brand, ready to download."
+        }
         actions={
           isAdmin ? (
             <Button nativeButton={false} render={<Link href="/admin/assets/new" />}>
@@ -48,14 +53,17 @@ export default async function AssetsPage() {
             <li key={asset.id} className="flex flex-col gap-2">
               <AssetCard asset={asset} projectName={projectName(asset.projectId)} />
               {isAdmin && (
-                <div className="flex items-center justify-between px-1 text-xs text-bone-faint">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-bone-faint">
                   <span>{clientName(asset.clientId) ?? "Client"}</span>
-                  <form action={deleteAsset}>
-                    <input type="hidden" name="id" value={asset.id} />
-                    <button type="submit" className="underline-offset-4 hover:text-bone hover:underline">
-                      Remove
-                    </button>
-                  </form>
+                  <div className="flex items-center gap-3">
+                    <AssetCoverForm id={asset.id} hasCover={asset.hasCover} />
+                    <form action={deleteAsset}>
+                      <input type="hidden" name="id" value={asset.id} />
+                      <button type="submit" className="underline-offset-4 hover:text-bone hover:underline">
+                        Remove
+                      </button>
+                    </form>
+                  </div>
                 </div>
               )}
             </li>

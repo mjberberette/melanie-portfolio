@@ -229,6 +229,12 @@ export interface BrandAsset {
   contentType: string;
   byteSize: number;
   createdAt: string;
+  /** True when an admin has set a cover for the card. */
+  hasCover: boolean;
+  /** Picture or silent looping video. Null when the card still shows the icon. */
+  coverKind: "image" | "video" | null;
+  /** Changes on every cover upload so the browser doesn't keep the old file. */
+  coverVersion: string | null;
 }
 
 export interface NewAssetInput {
@@ -396,6 +402,20 @@ export interface PortalStore {
   deleteAsset(id: string): Promise<void>;
   /** File bytes for stores that keep them locally, or a short-lived URL. */
   openAsset(id: string): Promise<{ bytes: Uint8Array; contentType: string; fileName: string } | { url: string } | null>;
+  setAssetCover(id: string, file: AvatarFile): Promise<BrandAsset>;
+  /** Where the browser should PUT an original cover video, or null when the
+   *  store has no external storage and the file should be PUT to the portal.
+   *  The bytes are stored unchanged — nothing is transcoded. */
+  createAssetCoverUploadUrl(id: string, objectName: string, contentType: string): Promise<ContractUploadTarget | null>;
+  /** Holds a cover video until finalizeAssetCover, for stores without external storage. */
+  stageAssetCoverUpload(id: string, objectName: string, file: AvatarFile): Promise<void>;
+  /** Checks the uploaded video and makes it the card cover. */
+  finalizeAssetCover(id: string, objectName: string): Promise<BrandAsset>;
+  removeAssetCover(id: string): Promise<void>;
+  getAssetCover(id: string): Promise<AvatarFile | null>;
+  /** Cover bytes, or a short-lived URL when the file should stream from storage
+   *  (videos — so a large original is not pulled through the app server). */
+  openAssetCover(id: string): Promise<AvatarFile | { url: string } | null>;
 
   /* Invoices */
   listInvoices(clientId?: string): Promise<Invoice[]>;
