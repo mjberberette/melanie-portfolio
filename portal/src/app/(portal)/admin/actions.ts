@@ -6,8 +6,9 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { CONTRACT_PDF_MAX_BYTES, CONTRACT_PDF_MAX_LABEL, isUuid, looksLikePdf } from "@/lib/contracts";
+import { dollarsToCents } from "@/lib/format";
 import { getStore } from "@/lib/store";
-import { PHASES, PROJECT_STATUSES, UPDATE_KINDS } from "@/lib/types";
+import { ASSET_KINDS, ASSET_MAX_BYTES, ASSET_MAX_LABEL, PHASES, PROJECT_STATUSES, UPDATE_KINDS } from "@/lib/types";
 
 export interface FormState {
   status: "idle" | "error" | "ok";
@@ -217,4 +218,119 @@ export async function voidContract(formData: FormData) {
   const id = String(formData.get("id") ?? "");
   if (id) await getStore().voidContract(id);
   revalidatePath("/", "layout");
+}
+
+/* Brand assets -------------------------------------------------------- */
+
+export async function createAssetUpload(contentType: string): Promise<UploadTicket> {
+  await requireAdmin();
+  const id = randomUUID();
+  const type = contentType || "application/octet-stream";
+  try {
+    const target = await getStore().createAssetUploadUrl(id, type);
+    return target
+      ? { status: "ok", id, ...target }
+      : { status: "ok", id, url: `/api/assets/upload/${id}`, headers: { "Content-Type": type } };
+  } catch (e) {
+    return { status: "error", message: e instanceof Error ? e.message : "Could not prepare the upload." };
+  }
+}
+
+export async function publishAsset(_prev: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+  const parsed = z
+    .object({
+      clientId: z.string().min(1, "Choose a client."),
+      projectId: optional(64),
+      kind: z.enum(ASSET_KINDS),
+      title: z.string().trim().min(2, "Give the collection a name."),
+      formats: z.string().trim().max(120).default(""),
+      uploadId: z.string().refine(isUuid, "The file didn't finish uploading. Please try again."),
+      fileName: z.string().trim().min(1).max(180),
+      contentType: z.string().trim().min(1).max(120),
+      byteSize: z.coerce.number().int().positive(),
+    })
+    .safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return firstIssue(parsed.error);
+  if (parsed.data.byteSize > ASSET_MAX_BYTES) {
+    return { status: "error", message: `Files need to be under ${ASSET_MAX_LABEL}.` };
+  }
+
+  const store = getStore();
+  try {
+    const uploaded = await store.confirmAssetUpload(parsed.data.uploadId);
+    if (!uploaded) return { status: "error", message: "The file didn't finish uploading. Please try again." };
+    if (uploaded.byteSize > ASSET_MAX_BYTES) {
+      await store.discardAssetUpload(parsed.data.uploadId);
+      return { status: "error", message: `Files need to be under ${ASSET_MAX_LABEL}.` };
+    }
+    await store.createAsset({
+      id: parsed.data.uploadId,
+      clientId: parsed.data.clientId,
+      projectId: parsed.data.projectId,
+      kind: parsed.data.kind,
+      title: parsed.data.title,
+      formats: parsed.data.formats,
+      fileName: parsed.data.fileName,
+      contentType: parsed.data.contentType,
+      byteSize: uploaded.byteSize || parsed.data.byteSize,
+    });
+  } catch (e) {
+    return failed(e);
+  }
+  revalidatePath("/assets");
+  redirect("/assets");
+}
+
+export async function deleteAsset(formData: FormData) {
+  await requireAdmin();
+  const id = String(formData.get("id") ?? "");
+  if (id) await getStore().deleteAsset(id);
+  revalidatePath("/assets");
+}
+
+/* Invoices ------------------------------------------------------------ */
+
+export async function createInvoice(_prev: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+  const raw = Object.fromEntries(formData);
+  const amount = dollarsToCents(String(raw.amount ?? ""));
+  const paid = dollarsToCents(String(raw.paid ?? "0"));
+  if (amount == null || amount <= 0) return { status: "error", message: "Enter the invoice total." };
+  if (paid == null) return { status: "error", message: "Enter how much has already been paid, or 0." };
+  const parsed = z
+    .object({
+      clientId: z.string().min(1, "Choose a client."),
+      projectId: optional(64),
+      number: z.string().trim().min(2, "Give the invoice a number.").max(40),
+      title: z.string().trim().min(2, "Describe what this invoice covers."),
+      issuedOn: isoDate,
+      dueOn: optionalDate,
+      notes: optional(600),
+    })
+    .safeParse(raw);
+  if (!parsed.success) return firstIssue(parsed.error);
+  try {
+    await getStore().createInvoice({ ...parsed.data, amountCents: amount, paidCents: Math.min(paid, amount) });
+  } catch (e) {
+    return failed(e);
+  }
+  revalidatePath("/invoices");
+  redirect("/invoices");
+}
+
+export async function recordPayment(formData: FormData) {
+  await requireAdmin();
+  const id = String(formData.get("id") ?? "");
+  const paid = dollarsToCents(String(formData.get("paid") ?? ""));
+  if (!id || paid == null) return;
+  await getStore().setInvoicePaid(id, paid);
+  revalidatePath("/invoices");
+}
+
+export async function voidInvoice(formData: FormData) {
+  await requireAdmin();
+  const id = String(formData.get("id") ?? "");
+  if (id) await getStore().voidInvoice(id);
+  revalidatePath("/invoices");
 }

@@ -3,14 +3,18 @@ import { joinName, splitName } from "@/lib/format";
 import { buildAgreementPdf, sha256Hex, stampSignature } from "@/lib/pdf";
 import type {
   AvatarFile,
+  BrandAsset,
   Contract,
   ContractDetail,
   Conversation,
   ConversationSummary,
+  Invoice,
   Message,
   Milestone,
+  NewAssetInput,
   NewClientInput,
   NewContractInput,
+  NewInvoiceInput,
   NewProjectInput,
   PortalStore,
   Profile,
@@ -42,6 +46,10 @@ interface DemoState {
   avatars: Map<string, AvatarFile>; // profile id → image
   conversations: Conversation[];
   messages: Message[];
+  assets: BrandAsset[];
+  assetFiles: Map<string, { bytes: Uint8Array; contentType: string }>;
+  assetUploads: Map<string, { bytes: Uint8Array; contentType: string }>;
+  invoices: Invoice[];
 }
 
 export const DEMO_ADMIN_ID = "00000000-0000-4000-8000-000000000001";
@@ -289,6 +297,80 @@ async function seed(): Promise<DemoState> {
   ];
   conversation.lastMessageAt = messages[messages.length - 1]!.createdAt;
 
+  const text = (body: string) => new TextEncoder().encode(body);
+  const logoSvg = text(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path fill="#6C5CE7" d="M32 4 60 32 32 60 4 32Z"/><path fill="#F4F1FF" d="M32 18 46 32 32 46 18 32Z"/></svg>`,
+  );
+  const asset = (
+    id: string,
+    kind: BrandAsset["kind"],
+    title: string,
+    formats: string,
+    fileName: string,
+    contentType: string,
+    bytes: Uint8Array,
+    ago: number,
+  ): BrandAsset => ({
+    id,
+    clientId: client.id,
+    projectId: site.id,
+    kind,
+    title,
+    formats,
+    fileName,
+    contentType,
+    byteSize: bytes.byteLength,
+    createdAt: daysAgo(ago),
+  });
+  const assetFiles = new Map<string, { bytes: Uint8Array; contentType: string }>();
+  const logo = asset("40000000-0000-4000-8000-000000000001", "logo", "Logo suite", "SVG, PNG, EPS, PDF", "everypeer-logo.svg", "image/svg+xml", logoSvg, 20);
+  const paletteFile = text("EveryPeer\n#6C5CE7 violet\n#7DCFC4 mint\n#F4F1FF bone\n#2A2E3A ink\n");
+  const palette = asset("40000000-0000-4000-8000-000000000002", "palette", "Color palette", "HEX, RGB, CMYK", "everypeer-palette.txt", "text/plain", paletteFile, 20);
+  const typeFile = text("Display: Fraunces\nText: Inter\nMono: Geist Mono\n");
+  const type = asset("40000000-0000-4000-8000-000000000003", "typography", "Typography", "Fonts & specifications", "everypeer-type.txt", "text/plain", typeFile, 18);
+  const guide = asset("40000000-0000-4000-8000-000000000004", "guidelines", "Brand guidelines", "PDF document", "everypeer-guidelines.txt", "text/plain", text("EveryPeer brand guidelines — demo file.\n"), 18);
+  const social = asset("40000000-0000-4000-8000-000000000005", "social", "Social media", "Profile & cover assets", "everypeer-social.txt", "text/plain", text("Profile and cover sizes for the EveryPeer social set.\n"), 12);
+  const kit = asset("40000000-0000-4000-8000-000000000006", "kit", "Complete brand kit", "All final deliverables", "everypeer-brand-kit.txt", "text/plain", text("Placeholder for the full EveryPeer brand kit archive.\n"), 12);
+  for (const [item, bytes, typeName] of [
+    [logo, logoSvg, "image/svg+xml"],
+    [palette, paletteFile, "text/plain"],
+    [type, typeFile, "text/plain"],
+    [guide, text("EveryPeer brand guidelines — demo file.\n"), "text/plain"],
+    [social, text("Profile and cover sizes for the EveryPeer social set.\n"), "text/plain"],
+    [kit, text("Placeholder for the full EveryPeer brand kit archive.\n"), "text/plain"],
+  ] as const) {
+    assetFiles.set(item.id, { bytes, contentType: typeName });
+  }
+
+  const deposit: Invoice = {
+    id: "50000000-0000-4000-8000-000000000001",
+    clientId: client.id,
+    projectId: site.id,
+    number: "INV-1042",
+    title: "Brand and homepage — paid in full",
+    amountCents: 1_850_000,
+    paidCents: 1_850_000,
+    status: "open",
+    issuedOn: dateOnly(daysAgo(40)),
+    dueOn: dateOnly(daysAgo(26)),
+    notes: "Discovery through homepage design.",
+    createdAt: daysAgo(40),
+  };
+  const phaseTwo: Invoice = {
+    id: "50000000-0000-4000-8000-000000000002",
+    clientId: client.id,
+    projectId: site.id,
+    number: "INV-1068",
+    title: "Phase 2 — 50% on signature",
+    amountCents: 1_700_000,
+    paidCents: 0,
+    status: "open",
+    issuedOn: dateOnly(daysAgo(2)),
+    dueOn: dateOnly(daysAhead(12)),
+    notes: "Due when the Phase 2 statement of work is signed. The remaining 50% is invoiced at launch.",
+    createdAt: daysAgo(2),
+  };
+
   const files = new Map<string, Uint8Array>();
   files.set(`${msa.id}:original`, msaPdf);
   files.set(
@@ -320,11 +402,15 @@ async function seed(): Promise<DemoState> {
     avatars: new Map(),
     conversations: [conversation],
     messages,
+    assets: [logo, palette, type, guide, social, kit],
+    assetFiles,
+    assetUploads: new Map(),
+    invoices: [deposit, phaseTwo],
   };
 }
 
-const g = globalThis as unknown as { __portalDemo?: Promise<DemoState> };
-const state = () => (g.__portalDemo ??= seed());
+const g = globalThis as unknown as { __portalDemoV2?: Promise<DemoState> };
+const state = () => (g.__portalDemoV2 ??= seed());
 
 const clone = <T>(v: T): T => structuredClone(v);
 
@@ -665,5 +751,87 @@ export class DemoStore implements PortalStore {
     if (viewer.role === "admin") return s.messages.filter((m) => m.senderRole === "client" && !m.readAt).length;
     const c = s.conversations.find((x) => x.clientId === viewer.id);
     return c ? s.messages.filter((m) => m.conversationId === c.id && m.senderRole === "admin" && !m.readAt).length : 0;
+  }
+
+  async listAssets(clientId?: string) {
+    const s = await state();
+    return clone(s.assets.filter((a) => !clientId || a.clientId === clientId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+  }
+  async getAsset(id: string) {
+    const s = await state();
+    return clone(s.assets.find((a) => a.id === id) ?? null);
+  }
+  async createAssetUploadUrl() {
+    return null;
+  }
+  async putAssetUpload(id: string, bytes: Uint8Array, contentType: string) {
+    const s = await state();
+    s.assetUploads.set(id, { bytes, contentType });
+  }
+  async confirmAssetUpload(id: string) {
+    const s = await state();
+    const file = s.assetUploads.get(id);
+    return file ? { byteSize: file.bytes.byteLength } : null;
+  }
+  async discardAssetUpload(id: string) {
+    const s = await state();
+    s.assetUploads.delete(id);
+  }
+  async createAsset(input: NewAssetInput) {
+    const s = await state();
+    const upload = s.assetUploads.get(input.id);
+    if (!upload) throw new Error("The file didn't finish uploading.");
+    const asset: BrandAsset = { ...input, byteSize: upload.bytes.byteLength, createdAt: new Date().toISOString() };
+    s.assets.unshift(asset);
+    s.assetFiles.set(input.id, upload);
+    s.assetUploads.delete(input.id);
+    return clone(asset);
+  }
+  async deleteAsset(id: string) {
+    const s = await state();
+    s.assets = s.assets.filter((a) => a.id !== id);
+    s.assetFiles.delete(id);
+    s.assetUploads.delete(id);
+  }
+  async openAsset(id: string) {
+    const s = await state();
+    const asset = s.assets.find((a) => a.id === id);
+    const file = s.assetFiles.get(id);
+    if (!asset || !file) return null;
+    return { bytes: file.bytes, contentType: file.contentType, fileName: asset.fileName };
+  }
+
+  async listInvoices(clientId?: string) {
+    const s = await state();
+    return clone(s.invoices.filter((i) => !clientId || i.clientId === clientId).sort((a, b) => b.issuedOn.localeCompare(a.issuedOn)));
+  }
+  async getInvoice(id: string) {
+    const s = await state();
+    return clone(s.invoices.find((i) => i.id === id) ?? null);
+  }
+  async createInvoice(input: NewInvoiceInput) {
+    const s = await state();
+    const invoice: Invoice = {
+      ...input,
+      id: randomUUID(),
+      paidCents: Math.min(input.paidCents, input.amountCents),
+      status: "open",
+      createdAt: new Date().toISOString(),
+    };
+    s.invoices.unshift(invoice);
+    return clone(invoice);
+  }
+  async setInvoicePaid(id: string, paidCents: number) {
+    const s = await state();
+    const invoice = s.invoices.find((i) => i.id === id);
+    if (!invoice) throw new Error("Invoice not found.");
+    if (invoice.status === "void") throw new Error("This invoice was withdrawn.");
+    invoice.paidCents = Math.max(0, Math.min(paidCents, invoice.amountCents));
+    return clone(invoice);
+  }
+  async voidInvoice(id: string) {
+    const s = await state();
+    const invoice = s.invoices.find((i) => i.id === id);
+    if (invoice) invoice.status = "void";
   }
 }

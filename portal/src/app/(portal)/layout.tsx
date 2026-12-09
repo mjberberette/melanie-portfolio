@@ -21,6 +21,8 @@ export default async function PortalLayout({ children }: LayoutProps<"/">) {
     { href: "/", label: "Overview", icon: "dashboard" },
     { href: "/projects", label: "Projects", icon: "projects" },
     { href: "/contracts", label: "Agreements", icon: "contracts", badge: isAdmin ? undefined : awaiting || undefined },
+    { href: "/assets", label: "Brand assets", icon: "assets" },
+    { href: "/invoices", label: "Invoices", icon: "invoices" },
     { href: isAdmin ? "/admin/messages" : "/messages", label: "Messages", icon: "messages", badge: unreadMessages || undefined },
     { href: "/profile", label: "Your profile", icon: "profile" },
   ];

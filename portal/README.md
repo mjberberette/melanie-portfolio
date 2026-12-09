@@ -27,6 +27,9 @@ project on the `portal.` subdomain.
 - Messages: one thread with the studio. Plain-text chat with day separators, read
   receipts, and an unread badge in the navigation; new replies appear live (Supabase
   Realtime, with polling as a fallback) and arrive by email too.
+- Brand assets: a grid of collections (logos, palette, type, guidelines, social,
+  the full kit) each with a download.
+- Invoices: what's been billed, what's been paid, and what's still outstanding.
 
 **For you (admin)**
 
@@ -36,6 +39,8 @@ project on the `portal.` subdomain.
 - Create projects; change phase, status, target launch, and next step; add and tick
   off milestones; post updates.
 - Upload a PDF and send it for signature; withdraw agreements that are still pending.
+- Share brand files and add invoices; record a payment or withdraw an invoice from
+  the client's Invoices page.
 - Every client-facing page has a "Manage" link when you're signed in as admin.
 
 ## Stack
@@ -82,7 +87,10 @@ real database locally.
    thread), and it adds `messages` to the `supabase_realtime` publication. If that
    last step doesn't take, turn it on by hand: Database → Publications →
    `supabase_realtime` → toggle **messages**. Without it the chat still works, it
-   just refreshes every few seconds instead of instantly.
+   just refreshes every few seconds instead of instantly. Then run
+   `0005_assets_invoices.sql` for Brand assets and Invoices: the `brand_assets` and
+   `invoices` tables, plus a private `assets` storage bucket (50 MB) for the files
+   clients download.
 3. Authentication → Providers → Email: keep **Email** on, turn **Confirm email** on,
    and (recommended) turn **Allow new users to sign up** *off* — the app never creates
    users from the login page; you invite them from the admin area.

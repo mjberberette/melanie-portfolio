@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { FilePlus2, FolderPlus, UserPlus } from "lucide-react";
+import { FilePlus2, FolderPlus, Palette, Receipt, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PageHeader } from "@/components/page-header";
@@ -37,6 +37,12 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
             </Button>
             <Button nativeButton={false} render={<Link href="/admin/contracts/new" />}>
               <FilePlus2 className="size-4" aria-hidden /> Send agreement
+            </Button>
+            <Button nativeButton={false} render={<Link href="/admin/assets/new" />} variant="outline">
+              <Palette className="size-4" aria-hidden /> Share assets
+            </Button>
+            <Button nativeButton={false} render={<Link href="/admin/invoices/new" />} variant="outline">
+              <Receipt className="size-4" aria-hidden /> New invoice
             </Button>
           </>
         }

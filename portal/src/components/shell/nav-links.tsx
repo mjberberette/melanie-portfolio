@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { FileSignature, FolderKanban, LayoutDashboard, MessageSquare, ShieldCheck, UserRound } from "lucide-react";
+import { FileSignature, FolderKanban, LayoutDashboard, MessageSquare, Palette, Receipt, ShieldCheck, UserRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const ICONS = {
   dashboard: LayoutDashboard,
   projects: FolderKanban,
   contracts: FileSignature,
+  assets: Palette,
+  invoices: Receipt,
   messages: MessageSquare,
   admin: ShieldCheck,
   profile: UserRound,

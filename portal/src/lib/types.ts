@@ -200,6 +200,88 @@ export interface ContractUploadTarget {
   headers: Record<string, string>;
 }
 
+/* Brand assets -------------------------------------------------------- */
+
+export const ASSET_KINDS = ["logo", "palette", "typography", "guidelines", "social", "kit", "other"] as const;
+export type AssetKind = (typeof ASSET_KINDS)[number];
+
+export const ASSET_KIND_LABELS: Record<AssetKind, string> = {
+  logo: "Logo suite",
+  palette: "Color palette",
+  typography: "Typography",
+  guidelines: "Brand guidelines",
+  social: "Social media",
+  kit: "Complete brand kit",
+  other: "File",
+};
+
+/** One downloadable collection shared with a client — a logo suite, a
+ *  palette, a guidelines PDF, a zip of the full kit. */
+export interface BrandAsset {
+  id: string;
+  clientId: string;
+  projectId: string | null;
+  kind: AssetKind;
+  title: string;
+  /** Short line under the title, e.g. "SVG, PNG, EPS, PDF". */
+  formats: string;
+  fileName: string;
+  contentType: string;
+  byteSize: number;
+  createdAt: string;
+}
+
+export interface NewAssetInput {
+  id: string;
+  clientId: string;
+  projectId: string | null;
+  kind: AssetKind;
+  title: string;
+  formats: string;
+  fileName: string;
+  contentType: string;
+  byteSize: number;
+}
+
+/** 50 MB. Brand kits are zips; the browser uploads straight to storage so
+ *  the file never hits the hosting platform's request-body cap. */
+export const ASSET_MAX_BYTES = 50 * 1024 * 1024;
+export const ASSET_MAX_LABEL = "50 MB";
+
+/* Invoices ------------------------------------------------------------ */
+
+/** `void` invoices are withdrawn and don't count toward paid or owed. */
+export const INVOICE_STATUSES = ["open", "void"] as const;
+export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
+
+export interface Invoice {
+  id: string;
+  clientId: string;
+  projectId: string | null;
+  /** Studio-facing number, e.g. "INV-1042". */
+  number: string;
+  title: string;
+  amountCents: number;
+  paidCents: number;
+  status: InvoiceStatus;
+  issuedOn: string;
+  dueOn: string | null;
+  notes: string | null;
+  createdAt: string;
+}
+
+export interface NewInvoiceInput {
+  clientId: string;
+  projectId: string | null;
+  number: string;
+  title: string;
+  amountCents: number;
+  paidCents: number;
+  issuedOn: string;
+  dueOn: string | null;
+  notes: string | null;
+}
+
 /* Messaging ------------------------------------------------------------ */
 
 export const MESSAGE_MAX_LENGTH = 4000;
@@ -299,4 +381,27 @@ export interface PortalStore {
   /** Unread messages waiting for this person: their own thread for a
    *  client, every client's thread for an admin. */
   countUnreadMessages(viewer: Profile): Promise<number>;
+
+  /* Brand assets */
+  listAssets(clientId?: string): Promise<BrandAsset[]>;
+  getAsset(id: string): Promise<BrandAsset | null>;
+  /** Where the browser should PUT a not-yet-published file, or null when the
+   *  store has no external storage and the file should be PUT to the portal. */
+  createAssetUploadUrl(id: string, contentType: string): Promise<ContractUploadTarget | null>;
+  putAssetUpload(id: string, bytes: Uint8Array, contentType: string): Promise<void>;
+  /** Byte size of a finished upload, or null if it never landed. */
+  confirmAssetUpload(id: string): Promise<{ byteSize: number } | null>;
+  discardAssetUpload(id: string): Promise<void>;
+  createAsset(input: NewAssetInput): Promise<BrandAsset>;
+  deleteAsset(id: string): Promise<void>;
+  /** File bytes for stores that keep them locally, or a short-lived URL. */
+  openAsset(id: string): Promise<{ bytes: Uint8Array; contentType: string; fileName: string } | { url: string } | null>;
+
+  /* Invoices */
+  listInvoices(clientId?: string): Promise<Invoice[]>;
+  getInvoice(id: string): Promise<Invoice | null>;
+  createInvoice(input: NewInvoiceInput): Promise<Invoice>;
+  /** Sets how much of this invoice has been received. Capped at the total. */
+  setInvoicePaid(id: string, paidCents: number): Promise<Invoice>;
+  voidInvoice(id: string): Promise<void>;
 }

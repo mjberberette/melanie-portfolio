@@ -14,8 +14,8 @@ const nextConfig: NextConfig = {
     },
     // With proxy.ts present, a self-hosted server buffers request bodies and
     // silently truncates them at 10 MB. Demo mode PUTs agreement PDFs (≤ 20 MB)
-    // to /api/contracts/upload, so allow the full size there.
-    proxyClientMaxBodySize: "25mb",
+    // and brand files (≤ 50 MB) through the portal, so allow the full size.
+    proxyClientMaxBodySize: "50mb",
   },
   async headers() {
     return [

@@ -3,14 +3,18 @@ import { joinName, splitName } from "@/lib/format";
 import { sha256Hex, stampSignature } from "@/lib/pdf";
 import type {
   AvatarFile,
+  BrandAsset,
   Contract,
   ContractDetail,
   Conversation,
   ConversationSummary,
+  Invoice,
   Message,
   Milestone,
+  NewAssetInput,
   NewClientInput,
   NewContractInput,
+  NewInvoiceInput,
   NewProjectInput,
   PortalStore,
   Profile,
@@ -23,6 +27,8 @@ import type {
   SignatureInput,
   WebsiteDetails,
   WebsiteDetailsInput,
+  AssetKind,
+  InvoiceStatus,
 } from "@/lib/types";
 
 /* Row shapes as stored (snake_case) */
@@ -52,6 +58,14 @@ type ContractRow = {
 type ConversationRow = { id: string; client_id: string; created_at: string; last_message_at: string | null };
 type MessageRow = {
   id: string; conversation_id: string; sender_id: string; sender_role: Role; body: string; created_at: string; read_at: string | null;
+};
+type AssetRow = {
+  id: string; client_id: string; project_id: string | null; kind: AssetKind; title: string; formats: string;
+  file_name: string; content_type: string; byte_size: number; created_at: string;
+};
+type InvoiceRow = {
+  id: string; client_id: string; project_id: string | null; number: string; title: string; amount_cents: number;
+  paid_cents: number; status: InvoiceStatus; issued_on: string; due_on: string | null; notes: string | null; created_at: string;
 };
 
 const profile = (r: ProfileRow): Profile => {
@@ -92,8 +106,18 @@ const message = (r: MessageRow): Message => ({
   id: r.id, conversationId: r.conversation_id, senderId: r.sender_id, senderRole: r.sender_role, body: r.body,
   createdAt: r.created_at, readAt: r.read_at,
 });
+const asset = (r: AssetRow): BrandAsset => ({
+  id: r.id, clientId: r.client_id, projectId: r.project_id, kind: r.kind, title: r.title, formats: r.formats,
+  fileName: r.file_name, contentType: r.content_type, byteSize: r.byte_size, createdAt: r.created_at,
+});
+const invoice = (r: InvoiceRow): Invoice => ({
+  id: r.id, clientId: r.client_id, projectId: r.project_id, number: r.number, title: r.title,
+  amountCents: r.amount_cents, paidCents: r.paid_cents, status: r.status, issuedOn: r.issued_on,
+  dueOn: r.due_on, notes: r.notes, createdAt: r.created_at,
+});
 
 const BUCKET = "contracts";
+const ASSETS = "assets";
 const AVATARS = "avatars";
 const AVATAR_EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" };
 
@@ -504,5 +528,100 @@ export class SupabaseStore implements PortalStore {
       .eq("sender_role", "admin")
       .is("read_at", null);
     return count ?? 0;
+  }
+
+  async listAssets(clientId?: string) {
+    let q = this.db.from("brand_assets").select("*").order("created_at", { ascending: false });
+    if (clientId) q = q.eq("client_id", clientId);
+    const { data, error } = await q;
+    if (error) fail("Could not load brand assets", error);
+    return ((data ?? []) as AssetRow[]).map(asset);
+  }
+  async getAsset(id: string) {
+    const { data } = await this.db.from("brand_assets").select("*").eq("id", id).maybeSingle<AssetRow>();
+    return data ? asset(data) : null;
+  }
+  async createAssetUploadUrl(id: string, contentType: string) {
+    const { data, error } = await this.db.storage.from(ASSETS).createSignedUploadUrl(`${id}/file`);
+    if (error || !data) fail("Could not prepare the upload", error);
+    return { url: data.signedUrl, headers: { "Content-Type": contentType || "application/octet-stream" } };
+  }
+  async putAssetUpload(id: string, bytes: Uint8Array, contentType: string) {
+    const up = await this.db.storage.from(ASSETS).upload(`${id}/file`, bytes, { contentType, upsert: true });
+    if (up.error) fail("Could not store the file", up.error);
+  }
+  async confirmAssetUpload(id: string) {
+    const { data, error } = await this.db.storage.from(ASSETS).list(id);
+    if (error) return null;
+    const file = data?.find((o) => o.name === "file");
+    if (!file) return null;
+    const size = Number((file.metadata as { size?: number } | null)?.size ?? 0);
+    return { byteSize: size };
+  }
+  async discardAssetUpload(id: string) {
+    await this.db.storage.from(ASSETS).remove([`${id}/file`]);
+  }
+  async createAsset(input: NewAssetInput) {
+    const { data, error } = await this.db
+      .from("brand_assets")
+      .insert({
+        id: input.id, client_id: input.clientId, project_id: input.projectId, kind: input.kind,
+        title: input.title.trim(), formats: input.formats.trim(), file_name: input.fileName,
+        content_type: input.contentType, byte_size: input.byteSize,
+      })
+      .select("*")
+      .single<AssetRow>();
+    if (error || !data) fail("Could not save the asset", error);
+    return asset(data);
+  }
+  async deleteAsset(id: string) {
+    await this.db.storage.from(ASSETS).remove([`${id}/file`]);
+    const { error } = await this.db.from("brand_assets").delete().eq("id", id);
+    if (error) fail("Could not remove the asset", error);
+  }
+  async openAsset(id: string) {
+    const row = await this.getAsset(id);
+    if (!row) return null;
+    const { data, error } = await this.db.storage.from(ASSETS).createSignedUrl(`${id}/file`, 60, { download: row.fileName });
+    if (error || !data) return null;
+    return { url: data.signedUrl };
+  }
+
+  async listInvoices(clientId?: string) {
+    let q = this.db.from("invoices").select("*").order("issued_on", { ascending: false });
+    if (clientId) q = q.eq("client_id", clientId);
+    const { data, error } = await q;
+    if (error) fail("Could not load invoices", error);
+    return ((data ?? []) as InvoiceRow[]).map(invoice);
+  }
+  async getInvoice(id: string) {
+    const { data } = await this.db.from("invoices").select("*").eq("id", id).maybeSingle<InvoiceRow>();
+    return data ? invoice(data) : null;
+  }
+  async createInvoice(input: NewInvoiceInput) {
+    const { data, error } = await this.db
+      .from("invoices")
+      .insert({
+        client_id: input.clientId, project_id: input.projectId, number: input.number.trim(),
+        title: input.title.trim(), amount_cents: input.amountCents, paid_cents: Math.min(input.paidCents, input.amountCents),
+        issued_on: input.issuedOn, due_on: input.dueOn, notes: input.notes,
+      })
+      .select("*")
+      .single<InvoiceRow>();
+    if (error || !data) fail("Could not create the invoice", error);
+    return invoice(data);
+  }
+  async setInvoicePaid(id: string, paidCents: number) {
+    const current = await this.getInvoice(id);
+    if (!current) throw new Error("Invoice not found.");
+    if (current.status === "void") throw new Error("This invoice was withdrawn.");
+    const paid = Math.max(0, Math.min(paidCents, current.amountCents));
+    const { data, error } = await this.db.from("invoices").update({ paid_cents: paid }).eq("id", id).select("*").single<InvoiceRow>();
+    if (error || !data) fail("Could not record the payment", error);
+    return invoice(data);
+  }
+  async voidInvoice(id: string) {
+    const { error } = await this.db.from("invoices").update({ status: "void" }).eq("id", id);
+    if (error) fail("Could not withdraw the invoice", error);
   }
 }

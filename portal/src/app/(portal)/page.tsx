@@ -6,7 +6,8 @@ import { PageHeader } from "@/components/page-header";
 import { ProjectCard } from "@/components/project-card";
 import { UpdateItem } from "@/components/update-item";
 import { requireSession } from "@/lib/auth";
-import { firstNameOf } from "@/lib/format";
+import { invoiceTotals } from "@/lib/billing";
+import { firstNameOf, formatMoney } from "@/lib/format";
 import { getStore } from "@/lib/store";
 
 function greeting() {
@@ -20,16 +21,18 @@ export default async function OverviewPage() {
   const isAdmin = profile.role === "admin";
   const scope = isAdmin ? undefined : profile.id;
 
-  const [projects, contracts, profiles] = await Promise.all([
+  const [projects, contracts, profiles, invoices] = await Promise.all([
     store.listProjects(scope),
     store.listContracts(scope),
     isAdmin ? store.listProfiles() : Promise.resolve([]),
+    store.listInvoices(scope),
   ]);
   const clientName = (id: string) => profiles.find((p) => p.id === id)?.fullName;
 
   const awaiting = contracts.filter((c) => c.status === "awaiting_signature");
   const active = projects.filter((p) => p.status !== "complete");
   const needsInput = active.filter((p) => p.status === "awaiting_client");
+  const outstanding = invoiceTotals(invoices).outstanding;
 
   const details = await Promise.all(active.slice(0, 4).map((p) => store.getProject(p.id)));
   const recent = details
@@ -38,7 +41,7 @@ export default async function OverviewPage() {
     .slice(0, 4);
 
   const firstName = firstNameOf(profile.fullName) ?? "there";
-  const attentionCount = awaiting.length + needsInput.length;
+  const attentionCount = awaiting.length + needsInput.length + (!isAdmin && outstanding > 0 ? 1 : 0);
 
   return (
     <div className="space-y-12">
@@ -75,6 +78,17 @@ export default async function OverviewPage() {
                 projectName={projects.find((p) => p.id === c.projectId)?.name}
               />
             ))}
+            {!isAdmin && outstanding > 0 && (
+              <li className="surface flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="eyebrow text-vermilion-soft">Invoice</p>
+                  <p className="mt-2 text-sm leading-relaxed">{formatMoney(outstanding)} is still outstanding.</p>
+                </div>
+                <Button nativeButton={false} render={<Link href="/invoices" />} variant="outline" className="shrink-0">
+                  View invoices <ArrowRight className="size-4" aria-hidden />
+                </Button>
+              </li>
+            )}
             {needsInput.map((p) => (
               <li key={p.id} data-tone="accent" className="surface flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">

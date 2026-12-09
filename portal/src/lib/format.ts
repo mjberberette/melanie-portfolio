@@ -66,6 +66,17 @@ export function firstNameOf(name: string | null | undefined): string | null {
   return name?.trim().split(/\s+/)[0] || null;
 }
 
+export function formatMoney(cents: number): string {
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
+}
+
+/** Parses a dollar entry ("1,250.50", "$40") into integer cents. */
+export function dollarsToCents(value: string): number | null {
+  const n = Number(value.replace(/[$,\s]/g, ""));
+  if (!Number.isFinite(n) || n < 0 || n > 10_000_000) return null;
+  return Math.round(n * 100);
+}
+
 export function todayISO(): string {
   return new Date().toISOString().slice(0, 10);
 }
