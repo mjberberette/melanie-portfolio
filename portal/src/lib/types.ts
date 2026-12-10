@@ -2,7 +2,8 @@ export type Role = "client" | "admin";
 
 export interface Profile {
   id: string;
-  email: string;
+  /** Null until an address is added. They cannot be invited or sign in before then. */
+  email: string | null;
   /** Display name; always kept equal to `${firstName} ${lastName}` when either is set. */
   fullName: string;
   firstName: string;
@@ -161,7 +162,8 @@ export interface SignatureInput {
 }
 
 export interface NewClientInput {
-  email: string;
+  /** Null when the client is saved before they have an address. */
+  email: string | null;
   fullName: string;
   company: string | null;
 }

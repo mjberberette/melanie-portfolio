@@ -19,8 +19,8 @@ export default async function NewClientPage() {
         <h1 className="display mt-3 text-4xl">Add a client</h1>
         <p className="mt-3 text-sm leading-relaxed text-bone-dim">
           {isDemoMode()
-            ? "Saves the account now. They can't sign in until you send the invitation. In demo mode no email goes out — once you send it, they sign in from the login page with this address."
-            : "Saves the account now. They can't sign in until you send the invitation, now or later from their page. The email has a one-time link that signs them in."}
+            ? "Name and company are enough to save them. Add an email whenever you have it, then send the invitation. In demo mode no email goes out — once you invite them, they sign in from the login page with that address."
+            : "Name and company are enough to save them. Add an email whenever you have it — now or later from their page — and send the invitation after that. The email has a one-time link that signs them in."}
         </p>
       </div>
       <InviteClientForm />

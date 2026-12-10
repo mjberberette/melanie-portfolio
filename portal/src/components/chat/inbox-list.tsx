@@ -64,7 +64,7 @@ export function InboxList({ initial, activeClientId, className }: { initial: Con
             >
               <Avatar className="size-10 shrink-0 border border-border">
                 {row.client.avatarUrl && <AvatarImage src={row.client.avatarUrl} alt="" />}
-                <AvatarFallback className="bg-ink-veil font-mono text-xs text-bone">{initials(row.client.fullName || row.client.email)}</AvatarFallback>
+                <AvatarFallback className="bg-ink-veil font-mono text-xs text-bone">{initials(row.client.fullName || row.client.email || "?")}</AvatarFallback>
               </Avatar>
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline justify-between gap-3">

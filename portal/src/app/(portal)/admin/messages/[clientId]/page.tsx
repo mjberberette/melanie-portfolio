@@ -45,7 +45,7 @@ export default async function AdminThreadPage({ params }: PageProps<"/admin/mess
           <div className="flex items-center gap-3 px-1">
             <Avatar className="size-9 border border-border">
               {client.avatarUrl && <AvatarImage src={client.avatarUrl} alt="" />}
-              <AvatarFallback className="bg-ink-veil font-mono text-[0.625rem] text-bone">{initials(client.fullName || client.email)}</AvatarFallback>
+              <AvatarFallback className="bg-ink-veil font-mono text-[0.625rem] text-bone">{initials(client.fullName || client.email || "?")}</AvatarFallback>
             </Avatar>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{client.fullName || client.email}</p>

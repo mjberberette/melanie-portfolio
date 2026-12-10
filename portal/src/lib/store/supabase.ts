@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 import { COVER_VIDEO_MAX_BYTES, coverKindFromName, isCoverVideoName, sniffVideoType } from "@/lib/cover";
 import { joinName, splitName } from "@/lib/format";
@@ -36,7 +36,7 @@ import type {
 
 /* Row shapes as stored (snake_case) */
 type ProfileRow = {
-  id: string; email: string; full_name: string; first_name: string; last_name: string; phone: string | null;
+  id: string; email: string | null; full_name: string; first_name: string; last_name: string; phone: string | null;
   company: string | null; role: Profile["role"]; avatar_path: string | null; created_at: string;
 };
 type WebsiteRow = {
@@ -170,10 +170,21 @@ export class SupabaseStore implements PortalStore {
     return (data as ProfileRow[]).map(profile);
   }
   async createClient(input: NewClientInput, options?: { sendInvite?: boolean }) {
-    const email = input.email.trim().toLowerCase();
+    const email = input.email?.trim().toLowerCase() || null;
     const metadata = { full_name: input.fullName.trim(), company: input.company?.trim() || null };
-    // The on_auth_user_created trigger creates the profile row. An invitation
-    // email is optional: without it the account exists and can be invited later.
+    const { firstName, lastName } = splitName(input.fullName);
+    const name = { full_name: input.fullName.trim(), first_name: firstName, last_name: lastName, company: input.company?.trim() || null };
+
+    // No address yet: a profile row only. The auth user is created when the
+    // email is added, using this same id.
+    if (!email) {
+      const id = randomUUID();
+      const { error } = await this.db.from("profiles").insert({ id, email: null, role: "client", ...name });
+      if (error) fail("Could not add client", error);
+      return (await this.getProfile(id))!;
+    }
+
+    // The on_auth_user_created trigger creates the profile row.
     const { data, error } = options?.sendInvite
       ? await this.db.auth.admin.inviteUserByEmail(email, { data: metadata, redirectTo: inviteRedirect() })
       : await this.db.auth.admin.createUser({
@@ -186,16 +197,31 @@ export class SupabaseStore implements PortalStore {
       if (error && alreadyRegistered(error.message)) throw new Error("A client with that email already exists.");
       fail(options?.sendInvite ? "Could not invite client" : "Could not add client", error);
     }
-    const { firstName, lastName } = splitName(input.fullName);
-    await this.db
-      .from("profiles")
-      .update({ full_name: input.fullName.trim(), first_name: firstName, last_name: lastName, company: input.company?.trim() || null })
-      .eq("id", data.user.id);
+    await this.db.from("profiles").update(name).eq("id", data.user.id);
     return (await this.getProfile(data.user.id))!;
+  }
+  /** Creates the auth user for a profile that was saved before it had an email.
+   *  The user id matches the profile id, so projects already on the client stay put. */
+  private async ensureAuthUser(profile: Profile, email: string) {
+    const existing = await this.db.auth.admin.getUserById(profile.id);
+    if (existing.data.user) return;
+    const { error } = await this.db.auth.admin.createUser({
+      id: profile.id,
+      email,
+      password: randomBytes(24).toString("base64url"),
+      email_confirm: false,
+      user_metadata: { full_name: profile.fullName, company: profile.company },
+    });
+    if (error) {
+      if (alreadyRegistered(error.message)) throw new Error("Another account already uses that email address.");
+      fail("Could not save the email", error);
+    }
   }
   async sendClientInvite(id: string) {
     const profile = await this.getProfile(id);
     if (!profile || profile.role !== "client") throw new Error("That client couldn't be found.");
+    if (!profile.email) throw new Error("Add an email address before sending the invitation.");
+    await this.ensureAuthUser(profile, profile.email);
     const { error } = await this.db.auth.admin.inviteUserByEmail(profile.email, {
       data: { full_name: profile.fullName, company: profile.company },
       redirectTo: inviteRedirect(),
@@ -395,7 +421,7 @@ export class SupabaseStore implements PortalStore {
 
     const signedAt = new Date();
     const signed = await stampSignature(original, {
-      contractId: c.id, contractTitle: c.title, signerName: input.signerName, signerEmail: signer.email, signedAt,
+      contractId: c.id, contractTitle: c.title, signerName: input.signerName, signerEmail: signer.email ?? "", signedAt,
       ip: input.ip, userAgent: input.userAgent, documentSha256: c.document_sha256, signatureImage: input.signatureImage,
     });
     const up = await this.db.storage.from(BUCKET).upload(`${c.id}/signed.pdf`, signed, { contentType: "application/pdf", upsert: true });
@@ -438,17 +464,22 @@ export class SupabaseStore implements PortalStore {
     return profile(data);
   }
   async setProfileEmail(id: string, email: string) {
+    const current = await this.getProfile(id);
+    if (!current) throw new Error("Profile not found.");
     const e = email.trim().toLowerCase();
-    // Service-role path (admins editing a client): change the sign-in address
-    // in Auth without a confirmation round-trip, then mirror it on the profile.
-    const auth = await this.db.auth.admin.updateUserById(id, { email: e, email_confirm: true });
-    if (auth.error) fail("Could not update the sign-in email", auth.error);
-    const { data, error } = await this.db
-      .from("profiles")
-      .update({ email: e })
-      .eq("id", id)
-      .select("*")
-      .single<ProfileRow>();
+    const existing = await this.db.auth.admin.getUserById(id);
+    if (!existing.data.user) {
+      // First address on a client saved without one. Leave them unconfirmed
+      // so they still can't sign in until the invitation is sent.
+      await this.ensureAuthUser(current, e);
+    } else {
+      const auth = await this.db.auth.admin.updateUserById(id, { email: e, email_confirm: true });
+      if (auth.error) {
+        if (alreadyRegistered(auth.error.message)) throw new Error("Another account already uses that email address.");
+        fail("Could not update the sign-in email", auth.error);
+      }
+    }
+    const { data, error } = await this.db.from("profiles").update({ email: e }).eq("id", id).select("*").single<ProfileRow>();
     if (error || !data) fail("Could not update email", error);
     return profile(data);
   }

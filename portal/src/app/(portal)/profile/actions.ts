@@ -143,7 +143,7 @@ export async function changeEmail(_prev: FormState, formData: FormData): Promise
   const store = getStore();
   const current = await store.getProfile(who.id);
   if (!current) return { status: "error", message: "Profile not found." };
-  if (current.email.toLowerCase() === email) return { status: "ok", message: "That's already your email address." };
+  if (current.email?.toLowerCase() === email) return { status: "ok", message: "That's already your email address." };
 
   try {
     if (isDemoMode() || !who.isSelf) {
@@ -151,7 +151,15 @@ export async function changeEmail(_prev: FormState, formData: FormData): Promise
       // address directly (the store confirms it on the auth side too).
       await store.setProfileEmail(who.id, email);
       revalidatePath("/", "layout");
-      return { status: "ok", message: isDemoMode() ? "Email updated. In production you'd confirm this by email first." : "Email updated." };
+      const added = !current.email;
+      return {
+        status: "ok",
+        message: added
+          ? "Email saved. Send the invitation whenever you're ready."
+          : isDemoMode()
+            ? "Email updated. In production you'd confirm this by email first."
+            : "Email updated.",
+      };
     }
     // Own account in production: Supabase Auth owns the address. It emails a
     // confirmation link to both the old and new address; the profile row is

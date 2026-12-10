@@ -94,7 +94,10 @@ real database locally.
    cover photos existed — it adds `cover_path` so you can set each card's picture.
    Then run `0007_asset_cover_video.sql` if the `assets` bucket already existed:
    it allows MP4 and WebM covers. Those files are stored as uploaded, with no
-   transcoding. A fresh run of `0005` already includes them.
+   transcoding. A fresh run of `0005` already includes them. Then run
+   `0008_client_without_email.sql` so a client can be saved before they have
+   an email address. The address is added later, from their page, and the
+   invitation is sent after that.
 3. Authentication → Providers → Email: keep **Email** on, turn **Confirm email** on,
    and (recommended) turn **Allow new users to sign up** *off* — the app never creates
    users from the login page; you invite them from the admin area.

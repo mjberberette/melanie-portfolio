@@ -95,12 +95,12 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
                     </Link>
                   </TableCell>
                   <TableCell className="text-bone-dim">{c.company ?? "—"}</TableCell>
-                  <TableCell className="text-bone-dim">{c.email}</TableCell>
+                  <TableCell className="text-bone-dim">{c.email ?? "—"}</TableCell>
                   <TableCell className="text-right">{projects.filter((p) => p.clientId === c.id).length}</TableCell>
                   <TableCell className="text-right text-bone-dim">{formatDate(c.createdAt)}</TableCell>
                   <TableCell className="text-right">
                     <div className="flex items-center justify-end gap-4">
-                      <InviteClientButton id={c.id} invite={invites[c.id] ?? "none"} compact />
+                      <InviteClientButton id={c.id} invite={invites[c.id] ?? "none"} hasEmail={Boolean(c.email)} compact />
                       <Link href={`/admin/clients/${c.id}`} className="text-sm underline-offset-4 hover:underline">
                         Manage
                       </Link>

@@ -74,16 +74,18 @@ export function EmailForm({
   self: boolean;
 }) {
   const [state, action] = useActionState<FormState, FormData>(changeEmail, IDLE);
-  const hint = demo
-    ? "In demo mode the change applies immediately. In production you'd confirm it by email first."
-    : self
-      ? "You'll get a confirmation link at both your current and your new address. The change takes effect once you've confirmed — you keep signing in with the current one until then."
-      : "Changes the client's sign-in address immediately, without a confirmation email.";
+  const hint = !profile.email
+    ? "Add the address they'll sign in with. You can send the invitation after this is saved."
+    : demo
+      ? "In demo mode the change applies immediately. In production you'd confirm it by email first."
+      : self
+        ? "You'll get a confirmation link at both your current and your new address. The change takes effect once you've confirmed — you keep signing in with the current one until then."
+        : "Changes the client's sign-in address immediately, without a confirmation email.";
   return (
     <form action={action} className="surface space-y-5 p-5 sm:p-6">
       <input type="hidden" name="profileId" value={profile.id} />
       <Field label="Email" htmlFor="email" hint={hint}>
-        <Input key={profile.email} id="email" name="email" type="email" defaultValue={profile.email} required autoComplete="email" className="bg-ink-raised" />
+        <Input key={profile.email ?? "none"} id="email" name="email" type="email" defaultValue={profile.email ?? ""} required autoComplete="email" className="bg-ink-raised" />
       </Field>
       {pendingEmail && (
         <p role="status" className="rounded-inner border border-warning/30 bg-warning/10 px-4 py-3 text-sm">
@@ -278,7 +280,7 @@ export function AvatarUploader({ profile }: { profile: Profile }) {
         <label htmlFor={inputId} className="group relative cursor-pointer rounded-full outline-none focus-within:ring-3 focus-within:ring-ring/50">
           <Avatar className="size-28 border border-border after:hidden">
             {shown && <AvatarImage src={shown} alt="" key={shown} />}
-            <AvatarFallback className="bg-ink-veil font-mono text-2xl text-bone">{initials(profile.fullName || profile.email)}</AvatarFallback>
+            <AvatarFallback className="bg-ink-veil font-mono text-2xl text-bone">{initials(profile.fullName || profile.email || "?")}</AvatarFallback>
           </Avatar>
           <span
             className="absolute inset-0 grid place-items-center rounded-full bg-ink/70 text-bone opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"

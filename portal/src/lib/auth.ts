@@ -76,7 +76,7 @@ export async function getSession(): Promise<Profile | null> {
 
   // Owner bootstrap: emails listed in PORTAL_ADMIN_EMAILS become admins on
   // first sign-in, so there's no manual SQL step to reach the admin area.
-  if (profile.role !== "admin" && adminEmails().has(profile.email.toLowerCase())) {
+  if (profile.role !== "admin" && profile.email && adminEmails().has(profile.email.toLowerCase())) {
     await store.promoteToAdmin(profile.id);
     profile = { ...profile, role: "admin" };
   }

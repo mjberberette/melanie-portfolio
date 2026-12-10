@@ -7,8 +7,21 @@ import type { ClientInvite } from "@/lib/types";
 import { sendClientInvite, type FormState } from "../actions";
 
 /** Sends or resends the invitation. Hidden once the client has signed in. */
-export function InviteClientButton({ id, invite, compact = false }: { id: string; invite: ClientInvite; compact?: boolean }) {
+export function InviteClientButton({
+  id,
+  invite,
+  hasEmail,
+  compact = false,
+}: {
+  id: string;
+  invite: ClientInvite;
+  hasEmail: boolean;
+  compact?: boolean;
+}) {
   const [state, action] = useActionState<FormState, FormData>(sendClientInvite, { status: "idle" });
+  if (!hasEmail) {
+    return compact ? <span className="text-bone-faint">No email</span> : null;
+  }
   if (invite === "joined") {
     return compact ? <span className="text-bone-faint">Signed in</span> : null;
   }

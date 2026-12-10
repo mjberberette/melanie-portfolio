@@ -38,8 +38,8 @@ export function ProfileSections({
         </section>
       </div>
 
-      <section className="space-y-4" aria-labelledby="email">
-        <h2 id="email" className="eyebrow text-bone">
+      <section className="space-y-4" aria-labelledby="sign-in-email">
+        <h2 id="sign-in-email" className="eyebrow text-bone">
           Sign-in email
         </h2>
         <EmailForm profile={profile} pendingEmail={pendingEmail} demo={demo} self={self} />

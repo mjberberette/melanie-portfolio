@@ -25,8 +25,9 @@ export default async function ManageClientPage({ params, searchParams }: PagePro
     client.role === "client" ? store.getWebsiteDetails(client.id) : Promise.resolve(null),
     client.role === "client" ? store.getClientInvite(client.id) : Promise.resolve("joined" as const),
   ]);
-  const inviteCopy =
-    invite === "joined"
+  const inviteCopy = !client.email
+    ? "No email address yet. Add one under Sign-in email, then you can send the invitation."
+    : invite === "joined"
       ? "They've signed in. A new invitation isn't needed."
       : invite === "invited"
         ? "An invitation has been sent. Send it again anytime if they didn't get it — until they sign in."
@@ -45,7 +46,7 @@ export default async function ManageClientPage({ params, searchParams }: PagePro
           </span>
           <span className="eyebrow">
             {client.company ? `${client.company} · ` : ""}
-            {client.email} · since {formatDate(client.createdAt)}
+            {client.email ? `${client.email} · ` : "No email yet · "}since {formatDate(client.createdAt)}
           </span>
         </div>
         <h1 className="display mt-4 text-4xl sm:text-5xl">{client.fullName || client.email}</h1>
@@ -70,7 +71,7 @@ export default async function ManageClientPage({ params, searchParams }: PagePro
             <h2 className="text-sm font-medium">Invitation</h2>
             <p className="mt-1 text-sm text-bone-dim">{inviteCopy}</p>
           </div>
-          <InviteClientButton id={client.id} invite={invite} />
+          <InviteClientButton id={client.id} invite={invite} hasEmail={Boolean(client.email)} />
         </section>
       )}
 

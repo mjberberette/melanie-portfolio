@@ -16,7 +16,7 @@ export function UserCard({ profile }: { profile: Profile }) {
       >
         <Avatar className="size-8 border border-border">
           {profile.avatarUrl && <AvatarImage src={profile.avatarUrl} alt="" />}
-          <AvatarFallback className="bg-ink-veil font-mono text-[0.625rem] text-bone">{initials(profile.fullName || profile.email)}</AvatarFallback>
+          <AvatarFallback className="bg-ink-veil font-mono text-[0.625rem] text-bone">{initials(profile.fullName || profile.email || "?")}</AvatarFallback>
         </Avatar>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm leading-tight">{profile.fullName || profile.email}</p>

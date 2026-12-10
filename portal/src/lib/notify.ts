@@ -26,7 +26,7 @@ export async function notifyNewMessage(conversation: Conversation, message: Mess
     const alreadyWaiting = thread.some((m) => m.id !== message.id && m.senderRole === message.senderRole && !m.readAt);
     if (alreadyWaiting) return;
 
-    const senderName = sender.fullName || sender.email;
+    const senderName = sender.fullName || sender.email || "Client";
     const preview = messagePreview(message.body, 400);
 
     if (sender.role === "client") {
@@ -35,7 +35,7 @@ export async function notifyNewMessage(conversation: Conversation, message: Mess
       const link = `${portalUrl()}/admin/messages/${conversation.clientId}`;
       await sendEmail({
         to,
-        replyTo: sender.email,
+        replyTo: sender.email ?? undefined,
         subject: `New message from ${senderName}${sender.company ? ` (${sender.company})` : ""}`,
         text: `${senderName} wrote in the portal:\n\n${message.body}\n\nReply: ${link}`,
         html: `<p><strong>${escapeHtml(senderName)}</strong> wrote in the portal:</p><blockquote style="margin:0;padding:0 0 0 12px;border-left:2px solid #ff4a1c;white-space:pre-wrap">${escapeHtml(preview)}</blockquote><p><a href="${link}">Reply in the portal</a></p>`,
@@ -44,7 +44,7 @@ export async function notifyNewMessage(conversation: Conversation, message: Mess
     }
 
     const client = await store.getProfile(conversation.clientId);
-    if (!client) return;
+    if (!client?.email) return;
     const link = `${portalUrl()}/messages`;
     await sendEmail({
       to: client.email,

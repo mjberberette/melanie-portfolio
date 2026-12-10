@@ -9,4 +9,4 @@ export interface Participant {
   role: Role;
 }
 
-export const participant = (p: Profile): Participant => ({ id: p.id, name: p.fullName || p.email, avatarUrl: p.avatarUrl, role: p.role });
+export const participant = (p: Profile): Participant => ({ id: p.id, name: p.fullName || p.email || "Client", avatarUrl: p.avatarUrl, role: p.role });

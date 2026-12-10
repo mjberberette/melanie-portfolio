@@ -435,7 +435,7 @@ export class DemoStore implements PortalStore {
   async getProfileByEmail(email: string) {
     const s = await state();
     const e = email.trim().toLowerCase();
-    return clone(s.profiles.find((p) => p.email.toLowerCase() === e) ?? null);
+    return clone(s.profiles.find((p) => p.email?.toLowerCase() === e) ?? null);
   }
   async listProfiles() {
     const s = await state();
@@ -443,13 +443,14 @@ export class DemoStore implements PortalStore {
   }
   async createClient(input: NewClientInput, options?: { sendInvite?: boolean }) {
     const s = await state();
-    if (s.profiles.some((p) => p.email.toLowerCase() === input.email.toLowerCase())) {
+    const email = input.email?.trim().toLowerCase() || null;
+    if (email && s.profiles.some((p) => p.email?.toLowerCase() === email)) {
       throw new Error("A client with that email already exists.");
     }
     const { firstName, lastName } = splitName(input.fullName);
     const p: Profile = {
       id: randomUUID(),
-      email: input.email.trim().toLowerCase(),
+      email,
       fullName: input.fullName.trim(),
       firstName,
       lastName,
@@ -467,6 +468,7 @@ export class DemoStore implements PortalStore {
     const s = await state();
     const p = s.profiles.find((x) => x.id === id && x.role === "client");
     if (!p) throw new Error("That client couldn't be found.");
+    if (!p.email) throw new Error("Add an email address before sending the invitation.");
     if (s.clientInvites.get(id) === "joined") {
       throw new Error("This client has already signed in, so a new invitation isn't needed.");
     }
@@ -640,7 +642,7 @@ export class DemoStore implements PortalStore {
       contractId: c.id,
       contractTitle: c.title,
       signerName: input.signerName,
-      signerEmail: signer.email,
+      signerEmail: signer.email ?? "",
       signedAt,
       ip: input.ip,
       userAgent: input.userAgent,
@@ -682,7 +684,7 @@ export class DemoStore implements PortalStore {
   async setProfileEmail(id: string, email: string) {
     const { s, p } = await this.mustProfile(id);
     const e = email.trim().toLowerCase();
-    if (s.profiles.some((x) => x.id !== id && x.email.toLowerCase() === e)) {
+    if (s.profiles.some((x) => x.id !== id && x.email?.toLowerCase() === e)) {
       throw new Error("Another account already uses that email address.");
     }
     p.email = e;

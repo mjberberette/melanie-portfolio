@@ -41,7 +41,11 @@ function failed(e: unknown): FormState {
 
 const clientSchema = z.object({
   fullName: z.string().trim().min(2, "Enter the client's name."),
-  email: z.string().trim().email("Enter a valid email address."),
+  email: z
+    .string()
+    .trim()
+    .transform((s) => (s === "" ? null : s.toLowerCase()))
+    .refine((s) => s === null || z.string().email().safeParse(s).success, "Enter a valid email address."),
   company: optional(120),
 });
 
@@ -50,6 +54,9 @@ export async function inviteClient(_prev: FormState, formData: FormData): Promis
   const parsed = clientSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return firstIssue(parsed.error);
   const sendInvite = formData.get("sendInvite") === "1";
+  if (sendInvite && !parsed.data.email) {
+    return { status: "error", message: "Add an email address to send the invitation now, or leave that box off and add the address later." };
+  }
   let id: string;
   try {
     id = (await getStore().createClient(parsed.data, { sendInvite })).id;

@@ -27,7 +27,7 @@ export default async function ManageProjectPage({ params }: PageProps<"/admin/pr
   if (!project) notFound();
   const clients = profiles
     .filter((p) => p.role === "client")
-    .map((p) => ({ id: p.id, label: p.company ? `${p.fullName} · ${p.company}` : p.fullName || p.email }));
+    .map((p) => ({ id: p.id, label: p.company ? `${p.fullName} · ${p.company}` : p.fullName || p.email || "Client" }));
 
   return (
     <div className="space-y-10">
