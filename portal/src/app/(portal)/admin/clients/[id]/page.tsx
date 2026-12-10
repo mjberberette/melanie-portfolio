@@ -6,6 +6,7 @@ import { ProfileSections } from "@/app/(portal)/profile/profile-sections";
 import { requireAdmin } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { getStore, isDemoMode } from "@/lib/store";
+import { InviteClientButton } from "../invite-button";
 
 export async function generateMetadata({ params }: PageProps<"/admin/clients/[id]">): Promise<Metadata> {
   const { id } = await params;
@@ -13,13 +14,23 @@ export async function generateMetadata({ params }: PageProps<"/admin/clients/[id
   return { title: p ? `Client · ${p.fullName || p.email}` : "Client" };
 }
 
-export default async function ManageClientPage({ params }: PageProps<"/admin/clients/[id]">) {
+export default async function ManageClientPage({ params, searchParams }: PageProps<"/admin/clients/[id]">) {
   const me = await requireAdmin();
   const { id } = await params;
+  const { invited } = await searchParams;
   const store = getStore();
   const client = await store.getProfile(id);
   if (!client) notFound();
-  const website = client.role === "client" ? await store.getWebsiteDetails(client.id) : null;
+  const [website, invite] = await Promise.all([
+    client.role === "client" ? store.getWebsiteDetails(client.id) : Promise.resolve(null),
+    client.role === "client" ? store.getClientInvite(client.id) : Promise.resolve("joined" as const),
+  ]);
+  const inviteCopy =
+    invite === "joined"
+      ? "They've signed in. A new invitation isn't needed."
+      : invite === "invited"
+        ? "An invitation has been sent. Send it again anytime if they didn't get it — until they sign in."
+        : "No invitation has been sent yet. They can't sign in until you send one.";
 
   return (
     <div className="space-y-10">
@@ -43,6 +54,25 @@ export default async function ManageClientPage({ params }: PageProps<"/admin/cli
           admin — treat them accordingly.
         </p>
       </header>
+
+      {invited === "1" && client.role === "client" && (
+        <p role="status" className="rounded-lg border border-success/30 bg-success/10 px-4 py-3 text-sm">
+          Invitation sent.{" "}
+          {isDemoMode()
+            ? "In demo mode no email goes out — they can sign in with this address from the login page."
+            : "They'll receive an email with a link that signs them in."}
+        </p>
+      )}
+
+      {client.role === "client" && (
+        <section className="surface flex flex-wrap items-center justify-between gap-4 p-5">
+          <div className="max-w-xl">
+            <h2 className="text-sm font-medium">Invitation</h2>
+            <p className="mt-1 text-sm text-bone-dim">{inviteCopy}</p>
+          </div>
+          <InviteClientButton id={client.id} invite={invite} />
+        </section>
+      )}
 
       <ProfileSections profile={client} website={website} pendingEmail={null} demo={isDemoMode()} self={client.id === me.id} admin />
     </div>

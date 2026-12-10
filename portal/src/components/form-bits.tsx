@@ -12,8 +12,9 @@ export function SubmitButton({
   ...props
 }: React.ComponentProps<"button"> & VariantProps<typeof buttonVariants> & { pendingLabel?: string }) {
   const { pending } = useFormStatus();
+  const { disabled, ...rest } = props;
   return (
-    <Button type="submit" disabled={pending || props.disabled} {...props}>
+    <Button type="submit" disabled={pending || disabled} {...rest}>
       {pending ? (
         <>
           <Loader2 className="size-4 animate-spin" aria-hidden /> {pendingLabel}

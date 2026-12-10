@@ -19,9 +19,13 @@ export function InviteClientForm() {
       <Field label="Company" htmlFor="company">
         <Input id="company" name="company" autoComplete="off" className="bg-ink-raised" />
       </Field>
+      <label className="flex items-start gap-2 text-sm text-bone-dim">
+        <input type="checkbox" name="sendInvite" value="1" className="mt-0.5 size-3.5 accent-vermilion" />
+        <span>Send the invitation email now. Leave this off to add them first and send it later, from their page or the client list.</span>
+      </label>
       <FormMessage state={state} />
-      <SubmitButton pendingLabel="Inviting…" className="w-full">
-        <UserPlus className="size-4" aria-hidden /> Send invitation
+      <SubmitButton pendingLabel="Saving…" className="w-full">
+        <UserPlus className="size-4" aria-hidden /> Save client
       </SubmitButton>
     </form>
   );

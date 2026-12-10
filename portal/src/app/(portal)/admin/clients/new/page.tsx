@@ -5,7 +5,7 @@ import { requireAdmin } from "@/lib/auth";
 import { isDemoMode } from "@/lib/store";
 import { InviteClientForm } from "./invite-form";
 
-export const metadata: Metadata = { title: "Invite client" };
+export const metadata: Metadata = { title: "Add client" };
 
 export default async function NewClientPage() {
   await requireAdmin();
@@ -16,11 +16,11 @@ export default async function NewClientPage() {
       </Link>
       <div>
         <p className="eyebrow">Clients</p>
-        <h1 className="display mt-3 text-4xl">Invite a client</h1>
+        <h1 className="display mt-3 text-4xl">Add a client</h1>
         <p className="mt-3 text-sm leading-relaxed text-bone-dim">
           {isDemoMode()
-            ? "Creates the account immediately. In demo mode they sign in from the login page with this email."
-            : "Sends an invitation email with a one-time link. The link signs them in — no password to set up."}
+            ? "Saves the account now. They can't sign in until you send the invitation. In demo mode no email goes out — once you send it, they sign in from the login page with this address."
+            : "Saves the account now. They can't sign in until you send the invitation, now or later from their page. The email has a one-time link that signs them in."}
         </p>
       </div>
       <InviteClientForm />

@@ -11,7 +11,7 @@ import { getStore } from "@/lib/store";
 import { PHASE_LABELS } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { deleteMilestone, toggleMilestone } from "../../actions";
-import { EditProjectForm, MilestoneForm, UpdateForm } from "./forms";
+import { EditProjectForm, MilestoneForm, MoveProjectForm, UpdateForm } from "./forms";
 
 export async function generateMetadata({ params }: PageProps<"/admin/projects/[id]">): Promise<Metadata> {
   const { id } = await params;
@@ -22,8 +22,12 @@ export async function generateMetadata({ params }: PageProps<"/admin/projects/[i
 export default async function ManageProjectPage({ params }: PageProps<"/admin/projects/[id]">) {
   await requireAdmin();
   const { id } = await params;
-  const project = await getStore().getProject(id);
+  const store = getStore();
+  const [project, profiles] = await Promise.all([store.getProject(id), store.listProfiles()]);
   if (!project) notFound();
+  const clients = profiles
+    .filter((p) => p.role === "client")
+    .map((p) => ({ id: p.id, label: p.company ? `${p.fullName} · ${p.company}` : p.fullName || p.email }));
 
   return (
     <div className="space-y-10">
@@ -48,6 +52,13 @@ export default async function ManageProjectPage({ params }: PageProps<"/admin/pr
 
       <div className="grid gap-10 lg:grid-cols-[1.2fr_1fr] lg:items-start">
         <div className="space-y-10">
+          <section className="space-y-4" aria-labelledby="client">
+            <h2 id="client" className="eyebrow text-bone">
+              Client
+            </h2>
+            <MoveProjectForm projectId={project.id} clientId={project.clientId} clients={clients} />
+          </section>
+
           <section className="space-y-4" aria-labelledby="details">
             <h2 id="details" className="eyebrow text-bone">
               Status and next step

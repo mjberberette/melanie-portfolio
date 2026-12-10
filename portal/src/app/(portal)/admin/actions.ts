@@ -49,13 +49,30 @@ export async function inviteClient(_prev: FormState, formData: FormData): Promis
   await requireAdmin();
   const parsed = clientSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return firstIssue(parsed.error);
+  const sendInvite = formData.get("sendInvite") === "1";
+  let id: string;
   try {
-    await getStore().createClient(parsed.data);
+    id = (await getStore().createClient(parsed.data, { sendInvite })).id;
   } catch (e) {
     return failed(e);
   }
   revalidatePath("/admin");
-  redirect("/admin?tab=clients&invited=1");
+  redirect(sendInvite ? `/admin/clients/${id}?invited=1` : `/admin/clients/${id}`);
+}
+
+/** Emails an invitation to a client who was saved earlier, or sends it again. */
+export async function sendClientInvite(_prev: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+  const id = String(formData.get("id") ?? "");
+  if (!isUuid(id)) return { status: "error", message: "That client couldn't be found." };
+  try {
+    await getStore().sendClientInvite(id);
+  } catch (e) {
+    return failed(e);
+  }
+  revalidatePath("/admin");
+  revalidatePath(`/admin/clients/${id}`);
+  return { status: "ok", message: "Invitation sent." };
 }
 
 /* Projects ------------------------------------------------------------ */
@@ -99,6 +116,23 @@ export async function updateProject(_prev: FormState, formData: FormData): Promi
   }
   revalidatePath("/", "layout");
   return { status: "ok", message: "Project saved." };
+}
+
+export async function moveProject(_prev: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+  const id = String(formData.get("id") ?? "");
+  const clientId = String(formData.get("clientId") ?? "");
+  if (!isUuid(id) || !isUuid(clientId)) return { status: "error", message: "Choose a client." };
+  try {
+    const project = await getStore().getProject(id);
+    if (!project) return { status: "error", message: "That project couldn't be found." };
+    if (project.clientId === clientId) return { status: "ok", message: "This project is already with that client." };
+    await getStore().moveProject(id, clientId);
+  } catch (e) {
+    return failed(e);
+  }
+  revalidatePath("/", "layout");
+  return { status: "ok", message: "Project moved. Agreements, brand files, and invoices for this project moved with it." };
 }
 
 export async function addMilestone(_prev: FormState, formData: FormData): Promise<FormState> {

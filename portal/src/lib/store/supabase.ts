@@ -1,10 +1,12 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { randomBytes } from "node:crypto";
+import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 import { COVER_VIDEO_MAX_BYTES, coverKindFromName, isCoverVideoName, sniffVideoType } from "@/lib/cover";
 import { joinName, splitName } from "@/lib/format";
 import { sha256Hex, stampSignature } from "@/lib/pdf";
 import type {
   AvatarFile,
   BrandAsset,
+  ClientInvite,
   Contract,
   ContractDetail,
   Conversation,
@@ -129,6 +131,21 @@ function fail(msg: string, error: { message: string } | null): never {
   throw new Error(`${msg}: ${error?.message ?? "unknown error"}`);
 }
 
+function inviteRedirect(): string {
+  const base = process.env.NEXT_PUBLIC_PORTAL_URL ?? "";
+  return `${base}/auth/callback?next=${encodeURIComponent("/set-password")}`;
+}
+
+function clientInvite(user: User): ClientInvite {
+  if (user.last_sign_in_at || user.email_confirmed_at || user.confirmed_at) return "joined";
+  if (user.invited_at || user.confirmation_sent_at) return "invited";
+  return "none";
+}
+
+function alreadyRegistered(message: string): boolean {
+  return /already been registered|already exists|email address has already/i.test(message);
+}
+
 /** Production backend. Uses the service-role key on the server; callers
  *  (server actions / pages) are responsible for scoping by the signed-in user,
  *  which they do by passing clientId or checking ownership on the result. */
@@ -152,24 +169,58 @@ export class SupabaseStore implements PortalStore {
     if (error) fail("Could not load clients", error);
     return (data as ProfileRow[]).map(profile);
   }
-  async createClient(input: NewClientInput) {
+  async createClient(input: NewClientInput, options?: { sendInvite?: boolean }) {
     const email = input.email.trim().toLowerCase();
-    // Invite through Auth; the on_auth_user_created trigger creates the profile
-    // row and the invite email doubles as the client's first sign-in link,
-    // which lands on the set-password step.
-    const redirectTo = `${process.env.NEXT_PUBLIC_PORTAL_URL ?? ""}/auth/callback?next=${encodeURIComponent("/set-password")}`;
-    const { data, error } = await this.db.auth.admin.inviteUserByEmail(email, {
-      data: { full_name: input.fullName.trim(), company: input.company?.trim() || null },
-      redirectTo,
-    });
-    if (error || !data.user) fail("Could not invite client", error);
-    // The trigger runs synchronously with the insert, so the profile exists now.
+    const metadata = { full_name: input.fullName.trim(), company: input.company?.trim() || null };
+    // The on_auth_user_created trigger creates the profile row. An invitation
+    // email is optional: without it the account exists and can be invited later.
+    const { data, error } = options?.sendInvite
+      ? await this.db.auth.admin.inviteUserByEmail(email, { data: metadata, redirectTo: inviteRedirect() })
+      : await this.db.auth.admin.createUser({
+          email,
+          password: randomBytes(24).toString("base64url"),
+          email_confirm: false,
+          user_metadata: metadata,
+        });
+    if (error || !data.user) {
+      if (error && alreadyRegistered(error.message)) throw new Error("A client with that email already exists.");
+      fail(options?.sendInvite ? "Could not invite client" : "Could not add client", error);
+    }
     const { firstName, lastName } = splitName(input.fullName);
     await this.db
       .from("profiles")
       .update({ full_name: input.fullName.trim(), first_name: firstName, last_name: lastName, company: input.company?.trim() || null })
       .eq("id", data.user.id);
     return (await this.getProfile(data.user.id))!;
+  }
+  async sendClientInvite(id: string) {
+    const profile = await this.getProfile(id);
+    if (!profile || profile.role !== "client") throw new Error("That client couldn't be found.");
+    const { error } = await this.db.auth.admin.inviteUserByEmail(profile.email, {
+      data: { full_name: profile.fullName, company: profile.company },
+      redirectTo: inviteRedirect(),
+    });
+    if (error) {
+      if (alreadyRegistered(error.message)) {
+        throw new Error("This client has already signed in, so a new invitation isn't needed.");
+      }
+      fail("Could not send the invitation", error);
+    }
+  }
+  async getClientInvite(id: string) {
+    const { data, error } = await this.db.auth.admin.getUserById(id);
+    if (error || !data.user) return "none" as const;
+    return clientInvite(data.user);
+  }
+  async listClientInvites() {
+    const invites: Record<string, ClientInvite> = {};
+    for (let page = 1; page <= 20; page++) {
+      const { data, error } = await this.db.auth.admin.listUsers({ page, perPage: 200 });
+      if (error) fail("Could not load invitations", error);
+      for (const user of data.users) invites[user.id] = clientInvite(user);
+      if (data.users.length < 200) break;
+    }
+    return invites;
   }
   async promoteToAdmin(id: string) {
     await this.db.from("profiles").update({ role: "admin" }).eq("id", id);
@@ -227,6 +278,24 @@ export class SupabaseStore implements PortalStore {
     if (patch.nextStep !== undefined) row.next_step = patch.nextStep;
     const { data, error } = await this.db.from("projects").update(row).eq("id", id).select("*").single<ProjectRow>();
     if (error || !data) fail("Could not update project", error);
+    return project(data);
+  }
+  async moveProject(id: string, clientId: string) {
+    const target = await this.getProfile(clientId);
+    if (!target || target.role !== "client") throw new Error("Choose a client.");
+    const current = await this.getProject(id);
+    if (!current) throw new Error("Project not found.");
+    if (current.clientId === clientId) return current;
+    const { data, error } = await this.db.from("projects").update({ client_id: clientId }).eq("id", id).select("*").single<ProjectRow>();
+    if (error || !data) fail("Could not move the project", error);
+    const moved = await Promise.all([
+      this.db.from("contracts").update({ client_id: clientId }).eq("project_id", id),
+      this.db.from("brand_assets").update({ client_id: clientId }).eq("project_id", id),
+      this.db.from("invoices").update({ client_id: clientId }).eq("project_id", id),
+    ]);
+    for (const result of moved) {
+      if (result.error) fail("Could not move everything attached to the project", result.error);
+    }
     return project(data);
   }
   async addMilestone(projectId: string, title: string, dueDate: string | null) {

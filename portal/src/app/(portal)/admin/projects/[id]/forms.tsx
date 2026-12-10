@@ -14,7 +14,7 @@ import {
   UPDATE_KINDS,
   type Project,
 } from "@/lib/types";
-import { addMilestone, postUpdate, updateProject, type FormState } from "../../actions";
+import { addMilestone, moveProject, postUpdate, updateProject, type FormState } from "../../actions";
 
 const KIND_LABELS = { update: "Progress update", deliverable: "Deliverable", decision: "Decision" } as const;
 
@@ -63,6 +63,43 @@ export function EditProjectForm({ project }: { project: Project }) {
         <FormMessage state={state} />
         <SubmitButton pendingLabel="Saving…" className="ml-auto">
           <Save className="size-4" aria-hidden /> Save changes
+        </SubmitButton>
+      </div>
+    </form>
+  );
+}
+
+export function MoveProjectForm({
+  projectId,
+  clientId,
+  clients,
+}: {
+  projectId: string;
+  clientId: string;
+  clients: { id: string; label: string }[];
+}) {
+  const [state, action] = useActionState<FormState, FormData>(moveProject, { status: "idle" });
+  const onlyClient = clients.length < 2;
+  return (
+    <form action={action} className="surface space-y-4 p-5 sm:p-6">
+      <input type="hidden" name="id" value={projectId} />
+      <Field
+        label="Client"
+        htmlFor="moveClientId"
+        hint="Agreements, brand files, and invoices for this project move with it. Messages stay with the original client."
+      >
+        <NativeSelect id="moveClientId" name="clientId" defaultValue={clientId} disabled={onlyClient}>
+          {clients.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.label}
+            </option>
+          ))}
+        </NativeSelect>
+      </Field>
+      <div className="flex items-center justify-between gap-4">
+        <FormMessage state={state} />
+        <SubmitButton pendingLabel="Moving…" variant="outline" className="ml-auto" disabled={onlyClient}>
+          Move project
         </SubmitButton>
       </div>
     </form>

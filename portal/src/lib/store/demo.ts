@@ -5,6 +5,7 @@ import { buildAgreementPdf, sha256Hex, stampSignature } from "@/lib/pdf";
 import type {
   AvatarFile,
   BrandAsset,
+  ClientInvite,
   Contract,
   ContractDetail,
   Conversation,
@@ -53,6 +54,8 @@ interface DemoState {
   assetCovers: Map<string, AvatarFile>;
   /** Original cover videos waiting to be published. Keyed by `${id}/${objectName}`. */
   coverUploads: Map<string, AvatarFile>;
+  /** Invitation state for clients. Missing entries count as not invited. */
+  clientInvites: Map<string, ClientInvite>;
   invoices: Invoice[];
 }
 
@@ -414,12 +417,13 @@ async function seed(): Promise<DemoState> {
     assetUploads: new Map(),
     assetCovers: new Map(),
     coverUploads: new Map(),
+    clientInvites: new Map([[client.id, "joined"]]),
     invoices: [deposit, phaseTwo],
   };
 }
 
-const g = globalThis as unknown as { __portalDemoV4?: Promise<DemoState> };
-const state = () => (g.__portalDemoV4 ??= seed());
+const g = globalThis as unknown as { __portalDemoV5?: Promise<DemoState> };
+const state = () => (g.__portalDemoV5 ??= seed());
 
 const clone = <T>(v: T): T => structuredClone(v);
 
@@ -437,7 +441,7 @@ export class DemoStore implements PortalStore {
     const s = await state();
     return clone([...s.profiles].sort((a, b) => a.fullName.localeCompare(b.fullName)));
   }
-  async createClient(input: NewClientInput) {
+  async createClient(input: NewClientInput, options?: { sendInvite?: boolean }) {
     const s = await state();
     if (s.profiles.some((p) => p.email.toLowerCase() === input.email.toLowerCase())) {
       throw new Error("A client with that email already exists.");
@@ -456,7 +460,25 @@ export class DemoStore implements PortalStore {
       createdAt: new Date().toISOString(),
     };
     s.profiles.push(p);
+    s.clientInvites.set(p.id, options?.sendInvite ? "invited" : "none");
     return clone(p);
+  }
+  async sendClientInvite(id: string) {
+    const s = await state();
+    const p = s.profiles.find((x) => x.id === id && x.role === "client");
+    if (!p) throw new Error("That client couldn't be found.");
+    if (s.clientInvites.get(id) === "joined") {
+      throw new Error("This client has already signed in, so a new invitation isn't needed.");
+    }
+    s.clientInvites.set(id, "invited");
+  }
+  async getClientInvite(id: string) {
+    const s = await state();
+    return s.clientInvites.get(id) ?? "none";
+  }
+  async listClientInvites() {
+    const s = await state();
+    return Object.fromEntries(s.clientInvites);
   }
   async promoteToAdmin(id: string) {
     const s = await state();
@@ -505,6 +527,20 @@ export class DemoStore implements PortalStore {
     if (!p) throw new Error("Project not found.");
     Object.assign(p, patch);
     return clone(p);
+  }
+  async moveProject(id: string, clientId: string) {
+    const s = await state();
+    const project = s.projects.find((x) => x.id === id);
+    if (!project) throw new Error("Project not found.");
+    const client = s.profiles.find((x) => x.id === clientId && x.role === "client");
+    if (!client) throw new Error("Choose a client.");
+    if (project.clientId !== clientId) {
+      project.clientId = clientId;
+      for (const contract of s.contracts) if (contract.projectId === id) contract.clientId = clientId;
+      for (const asset of s.assets) if (asset.projectId === id) asset.clientId = clientId;
+      for (const invoice of s.invoices) if (invoice.projectId === id) invoice.clientId = clientId;
+    }
+    return clone(project);
   }
   async addMilestone(projectId: string, title: string, dueDate: string | null) {
     const s = await state();

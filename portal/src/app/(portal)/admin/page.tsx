@@ -10,6 +10,7 @@ import { formatDate } from "@/lib/format";
 import { getStore, isDemoMode } from "@/lib/store";
 import { PHASE_LABELS } from "@/lib/types";
 import { voidContract } from "./actions";
+import { InviteClientButton } from "./clients/invite-button";
 
 export const metadata: Metadata = { title: "Studio admin" };
 
@@ -17,7 +18,12 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   await requireAdmin();
   const { invited } = await searchParams;
   const store = getStore();
-  const [profiles, projects, contracts] = await Promise.all([store.listProfiles(), store.listProjects(), store.listContracts()]);
+  const [profiles, projects, contracts, invites] = await Promise.all([
+    store.listProfiles(),
+    store.listProjects(),
+    store.listContracts(),
+    store.listClientInvites(),
+  ]);
   const clients = profiles.filter((p) => p.role === "client");
   const name = (id: string) => profiles.find((p) => p.id === id)?.fullName ?? "—";
 
@@ -26,11 +32,11 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
       <PageHeader
         eyebrow="Studio admin"
         title="Run the studio."
-        description="Invite clients, keep each project's phase and next step current, and send agreements for signature."
+        description="Add clients and invite them when you're ready, keep each project's phase and next step current, and send agreements for signature."
         actions={
           <>
             <Button nativeButton={false} render={<Link href="/admin/clients/new" />} variant="outline">
-              <UserPlus className="size-4" aria-hidden /> Invite client
+              <UserPlus className="size-4" aria-hidden /> Add client
             </Button>
             <Button nativeButton={false} render={<Link href="/admin/projects/new" />} variant="outline">
               <FolderPlus className="size-4" aria-hidden /> New project
@@ -77,7 +83,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
               {clients.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={6} className="py-10 text-center text-bone-dim">
-                    No clients yet — invite your first one.
+                    No clients yet — add your first one.
                   </TableCell>
                 </TableRow>
               )}
@@ -93,9 +99,12 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
                   <TableCell className="text-right">{projects.filter((p) => p.clientId === c.id).length}</TableCell>
                   <TableCell className="text-right text-bone-dim">{formatDate(c.createdAt)}</TableCell>
                   <TableCell className="text-right">
-                    <Link href={`/admin/clients/${c.id}`} className="text-sm underline-offset-4 hover:underline">
-                      Manage
-                    </Link>
+                    <div className="flex items-center justify-end gap-4">
+                      <InviteClientButton id={c.id} invite={invites[c.id] ?? "none"} compact />
+                      <Link href={`/admin/clients/${c.id}`} className="text-sm underline-offset-4 hover:underline">
+                        Manage
+                      </Link>
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}

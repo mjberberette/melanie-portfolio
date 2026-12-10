@@ -166,6 +166,9 @@ export interface NewClientInput {
   company: string | null;
 }
 
+/** Whether a client has been emailed an invitation, and whether they've used it. */
+export type ClientInvite = "none" | "invited" | "joined";
+
 export interface NewProjectInput {
   clientId: string;
   name: string;
@@ -326,7 +329,13 @@ export interface PortalStore {
   getProfile(id: string): Promise<Profile | null>;
   getProfileByEmail(email: string): Promise<Profile | null>;
   listProfiles(): Promise<Profile[]>;
-  createClient(input: NewClientInput): Promise<Profile>;
+  /** `sendInvite` emails the invitation. Without it, the account exists and the
+   *  invitation can be sent later. */
+  createClient(input: NewClientInput, options?: { sendInvite?: boolean }): Promise<Profile>;
+  /** Emails the invitation. Safe to call again until the client has signed in. */
+  sendClientInvite(id: string): Promise<void>;
+  getClientInvite(id: string): Promise<ClientInvite>;
+  listClientInvites(): Promise<Record<string, ClientInvite>>;
   promoteToAdmin(id: string): Promise<void>;
   setProfileName(id: string, fullName: string): Promise<void>;
 
@@ -334,6 +343,9 @@ export interface PortalStore {
   getProject(id: string): Promise<ProjectDetail | null>;
   createProject(input: NewProjectInput): Promise<Project>;
   updateProject(id: string, patch: ProjectPatch): Promise<Project>;
+  /** Points the project at another client. Agreements, brand files, and invoices
+   *  tied to the project move too. Messages stay with the original client. */
+  moveProject(id: string, clientId: string): Promise<Project>;
   addMilestone(projectId: string, title: string, dueDate: string | null): Promise<Milestone>;
   setMilestoneComplete(id: string, complete: boolean): Promise<void>;
   deleteMilestone(id: string): Promise<void>;

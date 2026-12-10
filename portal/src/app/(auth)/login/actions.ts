@@ -33,9 +33,17 @@ async function siteOrigin(): Promise<string> {
 /** Demo mode has no email and no passwords: any sign-in method signs
  *  straight in when the address matches a seeded account. */
 async function demoSignIn(email: string, next: string): Promise<LoginState> {
-  const profile = await getStore().getProfileByEmail(email);
+  const store = getStore();
+  const profile = await store.getProfileByEmail(email);
   if (!profile) {
     return { status: "error", message: "No account with that email. In demo mode, use one of the sample accounts below.", email };
+  }
+  if (profile.role === "client" && (await store.getClientInvite(profile.id)) === "none") {
+    return {
+      status: "error",
+      message: "That email hasn't been invited to the portal yet. Check the address, or get in touch and I'll send an invitation.",
+      email,
+    };
   }
   const jar = await cookies();
   jar.set(DEMO_COOKIE, signDemoToken(profile.id), { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 7 });
